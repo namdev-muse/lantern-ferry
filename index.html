@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Lantern Ferry — a dusk river-ferry puzzle</title>
+<meta name="description" content="Lantern Ferry: a 3D river-ferry puzzle. Pole the lantern ferry across the dusk river, ride the current, mind the oil, and land every passenger before the last light.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css?v=0.1.0">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="canvas-wrap"></div>
+<div id="vignette" class="vignette" aria-hidden="true"></div>
+<div id="flash" class="flash" aria-hidden="true"></div>
+
+<!-- HUD: the last-light gauge is the biggest number on screen -->
+<div id="hud" class="hidden">
+  <div class="hud-plank">
+    <span id="hud-crossing">Crossing 1 — First Light</span>
+    <span id="hud-light" title="Poles of light left">☀ 10</span>
+    <span id="hud-turns">Pole 0 / 10 · par 8</span>
+    <span id="hud-score">0 pts</span>
+    <button id="btn-mute-hud" class="icon-btn" type="button" aria-label="Toggle sound">♪</button>
+    <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game">II</button>
+  </div>
+  <div class="hud-light-track" aria-hidden="true"><span id="hud-light-bar"></span></div>
+</div>
+
+<div id="manifest" class="hidden" aria-label="Ferry manifest">
+  <p class="manifest-title">Manifest</p>
+  <div id="manifest-rows"></div>
+  <p id="oil-line" class="oil-line"></p>
+  <div class="chip-row">
+    <button id="chip-oil" class="chip" type="button">Lantern oil</button>
+    <button id="chip-current" class="chip" type="button">Current</button>
+    <button id="chip-cargo" class="chip chip-locked" type="button" aria-label="Cargo — locked">Cargo&nbsp;?</button>
+  </div>
+  <p id="hint" class="hint"></p>
+</div>
+
+<!-- Compass rose: discrete taps only, one pole per tap -->
+<div id="compass" class="hidden" role="group" aria-label="Pole the ferry">
+  <span class="compass-ring" aria-hidden="true"></span>
+  <button class="compass-btn c-n" type="button" data-dir="N" aria-label="Pole north">N</button>
+  <button class="compass-btn c-w" type="button" data-dir="W" aria-label="Pole west">W</button>
+  <button class="compass-btn c-wait" type="button" data-dir="wait" aria-label="Wait a pole">·</button>
+  <button class="compass-btn c-e" type="button" data-dir="E" aria-label="Pole east">E</button>
+  <button class="compass-btn c-s" type="button" data-dir="S" aria-label="Pole south">S</button>
+</div>
+<p id="controls-line" class="hidden">Arrow keys / WASD pole · Space waits · R restarts · Esc pauses</p>
+
+<div id="toast" class="toast" aria-hidden="true"><span id="toast-text"></span></div>
+<div id="intro" class="intro" aria-hidden="true"><span id="intro-text"></span></div>
+<div id="pops" class="pops" aria-hidden="true"></div>
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+<!-- Main menu over the live dusk river -->
+<div id="screen-menu" class="overlay open">
+  <div class="panel panel-menu">
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern">✦</span><span></span></p>
+    <h1>LANTERN<br>FERRY</h1>
+    <p class="title-sub">— pole · drift · land them before dark —</p>
+    <p class="menu-blurb">The last ferry of the evening. Pole one cell at a time,
+      ride the current where it helps, mind the lantern oil, and land every
+      passenger at their flagged dock before the light runs out.</p>
+    <button id="btn-play" class="btn btn-primary" type="button">Take the pole</button>
+    <p class="menu-label">Crossings</p>
+    <div id="crossing-cards" class="crossing-cards"></div>
+    <div class="menu-row">
+      <button id="btn-how" class="btn btn-secondary" type="button">How to ferry</button>
+      <button id="btn-settings" class="btn btn-secondary" type="button">Settings</button>
+      <button id="btn-mute" class="btn btn-secondary" type="button">Sound: on</button>
+    </div>
+    <p class="menu-foot">Arrow keys / WASD or the compass rose · one tap, one pole</p>
+  </div>
+</div>
+
+<div id="screen-how" class="overlay">
+  <div class="panel">
+    <h2>How to ferry</h2>
+    <ul class="how-list">
+      <li><strong>Pole</strong> one cell north, east, south or west — arrow keys, WASD, or tap the compass rose. Space waits a pole.</li>
+      <li><strong>Current</strong> — pale chevrons carry the ferry one cell downstream after every pole. Ride it or cross above it.</li>
+      <li><strong>Passengers</strong> board at their dock and land at the dock flying their cloak colour. The bench holds two.</li>
+      <li><strong>Lantern oil</strong> — where the gauge shows, every pole burns one. An oil can on a dock refills the lantern, once.</li>
+      <li><strong>Shoals and banks</strong> refuse the hull — a refused pole costs nothing and says why.</li>
+      <li>Land everyone before the <strong>last light</strong> (the pole budget) fades. Par is the ferryman's best; match it for rank S.</li>
+    </ul>
+    <button id="btn-how-back" class="btn btn-primary" type="button">Back to the dock</button>
+  </div>
+</div>
+
+<div id="screen-settings" class="overlay">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label class="setting"><input type="checkbox" id="set-shake" checked> Screen shake</label>
+    <label class="setting"><input type="checkbox" id="set-flash" checked> Lantern flashes</label>
+    <label class="setting"><input type="checkbox" id="set-music" checked> River music</label>
+    <label class="setting"><input type="checkbox" id="set-text"> Large text</label>
+    <label class="setting"><input type="checkbox" id="set-contrast"> High contrast panels</label>
+    <button id="btn-settings-back" class="btn btn-primary" type="button">Back</button>
+  </div>
+</div>
+
+<div id="screen-pause" class="overlay">
+  <div class="panel">
+    <h2>Moored</h2>
+    <p class="panel-blurb">The river waits. The lantern does not burn while you rest.</p>
+    <button id="btn-resume" class="btn btn-primary" type="button">Resume crossing</button>
+    <button id="btn-restart-pause" class="btn btn-secondary" type="button">Restart crossing</button>
+    <button id="btn-quit-pause" class="btn btn-secondary" type="button">Back to the dock</button>
+  </div>
+</div>
+
+<div id="screen-complete" class="overlay">
+  <div class="panel">
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern">✦</span><span></span></p>
+    <h2 id="complete-title">Everyone ashore</h2>
+    <p id="complete-rank" class="rank-badge">S</p>
+    <p id="complete-line" class="panel-blurb"></p>
+    <p id="complete-score" class="score-line"></p>
+    <button id="btn-next" class="btn btn-primary" type="button">Next crossing</button>
+    <button id="btn-replay" class="btn btn-secondary" type="button">Pole it again</button>
+    <button id="btn-menu-complete" class="btn btn-secondary" type="button">Back to the dock</button>
+  </div>
+</div>
+
+<div id="screen-gameover" class="overlay">
+  <div class="panel">
+    <h2 id="gameover-title">The light is gone</h2>
+    <p id="gameover-line" class="panel-blurb"></p>
+    <p id="gameover-score" class="score-line"></p>
+    <button id="btn-retry" class="btn btn-primary" type="button">Light the lantern again</button>
+    <button id="btn-menu-gameover" class="btn btn-secondary" type="button">Back to the dock</button>
+  </div>
+</div>
+
+<script type="module" src="game.js?v=0.1.0"></script>
+</body>
+</html>
