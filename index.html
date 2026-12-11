@@ -6,7 +6,7 @@
 <title>Lantern Ferry — a dusk river-ferry puzzle</title>
 <meta name="description" content="Lantern Ferry: a 3D river-ferry puzzle. Pole the lantern ferry across the dusk river, ride the current, mind the oil, and land every passenger before the last light.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.1.0">
+<link rel="stylesheet" href="style.css?v=0.2.0">
 <script type="importmap">
 {
   "imports": {
@@ -68,9 +68,8 @@
     <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern">✦</span><span></span></p>
     <h1>LANTERN<br>FERRY</h1>
     <p class="title-sub">— pole · drift · land them before dark —</p>
-    <p class="menu-blurb">The last ferry of the evening. Pole one cell at a time,
-      ride the current where it helps, mind the lantern oil, and land every
-      passenger at their flagged dock before the light runs out.</p>
+    <p class="menu-blurb">The last ferry of the evening. Pole one cell at a
+      time, ride the current, mind the oil, and land everyone before dark.</p>
     <button id="btn-play" class="btn btn-primary" type="button">Take the pole</button>
     <p class="menu-label">Crossings</p>
     <div id="crossing-cards" class="crossing-cards"></div>
@@ -91,6 +90,7 @@
       <li><strong>Current</strong> — pale chevrons carry the ferry one cell downstream after every pole. Ride it or cross above it.</li>
       <li><strong>Passengers</strong> board at their dock and land at the dock flying their cloak colour. The bench holds two.</li>
       <li><strong>Lantern oil</strong> — where the gauge shows, every pole burns one. An oil can on a dock refills the lantern, once.</li>
+      <li><strong>Cargo</strong> — crates on a dock load aboard as you pass and must land at their dock too. The manifest lists them.</li>
       <li><strong>Shoals and banks</strong> refuse the hull — a refused pole costs nothing and says why.</li>
       <li>Land everyone before the <strong>last light</strong> (the pole budget) fades. Par is the ferryman's best; match it for rank S.</li>
     </ul>
@@ -143,6 +143,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.1.0"></script>
+<script type="module" src="game.js?v=0.2.0"></script>
 </body>
 </html>

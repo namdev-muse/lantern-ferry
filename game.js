@@ -1,4 +1,4 @@
-// Lantern Ferry v0.1.0 — 3D river-ferry puzzle (Three.js 0.160.0,
+// Lantern Ferry v0.2.0 — 3D river-ferry puzzle (Three.js 0.160.0,
 // pinned CDN import map, no build step). The sim lives in physics.js
 // (pure, deterministic); this file is scene, UI, juice and sound.
 // One verb: pole the ferry one cell. Discrete taps only. No oracle:
@@ -398,6 +398,7 @@ function splash(x, y, z, n = 16, spread = 0.9) {
 let boardGroup = null;
 let chevrons = [];
 let passengerViews = []; // {id, group} standing figures, rebuilt per state
+let cargoViews = []; // {id, group} crates ashore, rebuilt per state
 let canViews = [];
 function cellToWorld(level, x, y) {
   return new THREE.Vector3((x - (level.w - 1) / 2) * CELL, 0, (y - (level.h - 1) / 2) * CELL);
@@ -410,11 +411,12 @@ function disposeGroup(g) {
 function buildBoard(level) {
   if (boardGroup) { scene.remove(boardGroup); disposeGroup(boardGroup); }
   boardGroup = new THREE.Group();
-  chevrons = []; passengerViews = []; canViews = [];
+  chevrons = []; passengerViews = []; cargoViews = []; canViews = [];
   const dockCells = new Set();
   const addDock = (c) => dockCells.add(c.x + ',' + c.y);
   addDock(level.start);
   level.passengers.forEach((p) => { addDock(p.from); addDock(p.to); });
+  (level.cargo || []).forEach((c) => { addDock(c.at); addDock(c.to); });
   const bankSet = new Set(level.banks.map((c) => c.x + ',' + c.y));
   const shoalSet = new Set(level.shoals.map((c) => c.x + ',' + c.y));
   const shallowSet = new Set(level.shallows.map((c) => c.x + ',' + c.y));
@@ -544,6 +546,24 @@ function buildBoard(level) {
   fitCamera(level);
 }
 
+// A cargo crate: timber box, cross battens, canvas lid, a painted band
+// in the cargo's colour so it reads as freight, not scenery.
+const CARGO_BANDS = { tea: 0x6e8c4a, 'lamp-oil': 0xe8a33d, letters: 0x8c4a6e };
+function makeCrate(id) {
+  const g = new THREE.Group();
+  g.add(box(0.52, 0.44, 0.52, MAT.timber, 0, 0.22, 0));
+  g.add(box(0.56, 0.08, 0.56, MAT.cream, 0, 0.47, 0));
+  [-0.18, 0.18].forEach((o) => {
+    g.add(box(0.07, 0.46, 0.54, MAT.timberDark, o, 0.22, 0));
+    g.add(box(0.54, 0.46, 0.07, MAT.timberDark, 0, 0.22, o));
+  });
+  const band = new THREE.MeshStandardMaterial({
+    color: CARGO_BANDS[id] || PALETTE.rust, roughness: 0.8 });
+  g.add(box(0.54, 0.11, 0.54, band, 0, 0.3, 0));
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
 function syncViews(run) {
   const level = run.level;
   // Standing figures: waiting at from-dock, delivered at to-dock.
@@ -572,6 +592,27 @@ function syncViews(run) {
     seat++;
   });
   canViews.forEach((g, i) => { g.visible = !run.cans[i]; });
+  // Cargo crates: waiting at their dock, delivered at their landing,
+  // aboard on the foredeck where the player can see the load.
+  cargoViews.forEach((v) => boardGroup.remove(v.group));
+  cargoViews = [];
+  run.cargo.forEach((c, i) => {
+    const def = level.cargo[i];
+    if (c.status === 'aboard') {
+      const crate = makeCrate(c.id);
+      crate.scale.setScalar(0.72);
+      crate.position.set(0.4, 0.44, i === 0 ? 0.2 : -0.2);
+      aboardGroup.add(crate);
+      return;
+    }
+    const cell = c.status === 'waiting' ? def.at : def.to;
+    const pos = cellToWorld(level, cell.x, cell.y);
+    const crate = makeCrate(c.id);
+    crate.position.set(pos.x - 0.34, 0.12, pos.z + 0.34);
+    crate.rotation.y = 0.4;
+    boardGroup.add(crate);
+    cargoViews.push({ id: c.id, group: crate });
+  });
   // Lantern dims as oil runs low.
   if (level.oil) {
     const frac = Math.max(0, run.oil / level.oil.cap);
@@ -586,7 +627,10 @@ function syncViews(run) {
 function fitCamera(level) {
   const aspect = renderer.domElement.clientWidth / Math.max(1, renderer.domElement.clientHeight);
   const span = Math.max(level.w, level.h * 1.25);
-  const dist = span * 1.62 * Math.max(1, Math.pow(1.38 / Math.max(0.35, aspect), 0.85));
+  // Wide crossings (9–10 cells) pull back further so the west dock
+  // clears the manifest card and the east dock clears the compass.
+  const pull = span > 8 ? 1.92 : 1.62;
+  const dist = span * pull * Math.max(1, Math.pow(1.38 / Math.max(0.35, aspect), 0.85));
   camBase.set(0, dist * 0.74, dist * 0.86);
 }
 
@@ -684,13 +728,27 @@ function updateHud() {
     row.className = 'manifest-row' + (p.status === 'delivered' ? ' delivered' : '');
     const where = p.status === 'delivered' ? 'ashore ✓'
       : p.status === 'aboard' ? 'aboard'
-        : 'waiting at the dock';
+        : 'waiting';
     const patience = def.patience != null && p.status !== 'delivered'
       ? ` · patience ${Math.max(0, def.patience - run.turn)}` : '';
     row.innerHTML = `<span class="cloak-dot" style="background:${cloakCss(p.id)}"></span>` +
       `<span>${def.name}</span><span class="where">${where}${patience}</span>`;
     rows.appendChild(row);
   });
+  run.cargo.forEach((c, i) => {
+    const def = level.cargo[i];
+    const row = document.createElement('div');
+    row.className = 'manifest-row cargo-row' + (c.status === 'delivered' ? ' delivered' : '');
+    const where = c.status === 'delivered' ? 'landed ✓'
+      : c.status === 'aboard' ? 'aboard' : 'waiting';
+    row.innerHTML = '<span class="crate-dot" aria-hidden="true"></span>' +
+      `<span>${def.name}</span><span class="where">${where}</span>`;
+    rows.appendChild(row);
+  });
+  const cargoChip = $('chip-cargo');
+  const hasCargo = (level.cargo || []).length > 0;
+  cargoChip.textContent = hasCargo ? 'Cargo' : 'Cargo\u00a0?';
+  cargoChip.classList.toggle('chip-locked', !hasCargo);
   const oilLine = $('oil-line');
   if (level.oil) {
     const pips = '●'.repeat(Math.max(0, run.oil)) + '○'.repeat(Math.max(0, level.oil.cap - run.oil));
@@ -713,7 +771,7 @@ function refreshMenu() {
     const best = state.best[level.id];
     btn.innerHTML = `<span class="num">${locked ? '?' : level.id}</span>` +
       `<span class="name">${locked ? 'Unlit' : level.name}</span>` +
-      `<span class="best">${locked ? 'land the last crossing' : best ? `best ${best.score} · rank ${best.rank}` : `par ${level.par}`}</span>`;
+      `<span class="best">${locked ? 'locked' : best ? `best ${best.score} · rank ${best.rank}` : `par ${level.par}`}</span>`;
     btn.addEventListener('click', () => { ensureAudio(); sfx.press(); startCrossing(level.id); });
     btn.addEventListener('mouseenter', () => sfx.hover());
     cards.appendChild(btn);
@@ -749,7 +807,9 @@ function startCrossing(id) {
   state.levelId = id;
   state.screen = 'playing';
   state.demo = null;
-  state.boardOffsetX = 0;
+  // Wide crossings sit right of centre so the west dock and ferry
+  // clear the manifest card.
+  state.boardOffsetX = level.w >= 9 ? 0.85 : 0;
   state.run = startRun(id);
   buildBoard(level);
   syncViews(state.run);
@@ -781,7 +841,7 @@ function finishCrossing() {
     $('complete-rank').textContent = rank;
     $('complete-line').textContent =
       `${level.name} landed in ${run.turn} poles (par ${level.par}, budget ${level.budget}).` +
-      (level.id >= LEVELS.length ? ' More crossings are being charted — the river continues soon.' : '');
+      (level.id >= LEVELS.length ? ' The whole river is lit.' : '');
     $('complete-score').textContent = `${run.score} pts · best ${state.best[level.id].score} pts`;
     $('btn-next').textContent = level.id >= LEVELS.length ? 'Back to the dock' : 'Next crossing';
     sfx.win(); flashLantern();
@@ -835,6 +895,12 @@ function doMove(action) {
     if (e.type === 'boarded') { sfx.boarded(); toast(`${e.name} steps aboard.`); }
     if (e.type === 'delivered') { deliveredNow.push(e); }
     if (e.type === 'oil-refilled') { sfx.oil(); toast('Lantern refilled from the oil can.'); flashLantern(); }
+    if (e.type === 'cargo-loaded') { sfx.boarded(); toast(`${e.name} loaded aboard.`); }
+    if (e.type === 'cargo-delivered') {
+      sfx.delivered();
+      toast(`${e.name} landed.`);
+      pop(`${e.name} +150`, ferry.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
+    }
     if (e.type === 'denied') { sfx.denied(); toast(e.text); }
     if (e.type === 'drift-blocked') toast('The current pushes, but the shoal holds you fast.');
   }
@@ -935,7 +1001,13 @@ $('chip-current').addEventListener('click', () => {
     : 'Current: pale chevrons carry the ferry one cell downstream after every pole.');
 });
 $('chip-cargo').addEventListener('click', () => {
-  toast('Cargo manifest — locked. Heavy crates change how the current takes the ferry. (Coming with the deeper crossings.)');
+  const level = state.run ? state.run.level : null;
+  if (level && (level.cargo || []).length) {
+    const names = level.cargo.map((c) => c.name).join(' and ');
+    toast(`Cargo: ${names} must land too. Light tonight — a heavier load would change how the current takes the ferry.`);
+  } else {
+    toast('Cargo manifest — no freight on this crossing. Heavy crates change how the current takes the ferry.');
+  }
 });
 document.querySelectorAll('.btn, .chip, .icon-btn').forEach((el) => {
   el.addEventListener('mouseenter', () => { if (audioCtx) sfx.hover(); });
@@ -1069,7 +1141,7 @@ function animate(now) {
 
   // Board offset eases between menu framing and play framing.
   if (boardGroup) {
-    const targetX = state.screen === 'menu' ? 3.3 : 0;
+    const targetX = state.screen === 'menu' ? 3.3 : state.boardOffsetX;
     boardGroup.position.x += (targetX - boardGroup.position.x) * Math.min(1, dt * 3);
     if (!ferryTween && state.screen === 'menu' && state.demo) {
       const p = cellToWorld(LEVELS[0], state.demo.run.x, state.demo.run.y);
@@ -1120,6 +1192,7 @@ window.__lanternferry = {
         deniedReason: run.deniedReason,
         aboard: aboardCount(run), delivered: deliveredCount(run),
         passengers: run.passengers.map((p) => ({ id: p.id, status: p.status })),
+        cargo: run.cargo.map((c) => ({ id: c.id, status: c.status })),
       } : null,
       demo: state.demo ? { idx: state.demo.idx, phase: state.demo.run.phase } : null,
     };

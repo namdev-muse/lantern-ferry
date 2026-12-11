@@ -1,4 +1,4 @@
-/* Lantern Ferry v0.1.0 — the ferryman's dock-board UI kit.
+/* Lantern Ferry v0.2.0 — the ferryman's dock-board UI kit.
    Deep teal river, amber lantern light, plum dusk, cream canvas,
    weathered dock timber. Nothing here is a stock panel: stitched
    canvas cards, timber planks, a brass compass rose. */
@@ -72,7 +72,7 @@ body.high-contrast .panel, body.high-contrast #manifest, body.high-contrast .hud
 .manifest-row.delivered { opacity: 0.62; }
 .manifest-row.delivered .where { color: var(--teal); font-style: normal; font-weight: 700; }
 .oil-line { margin-top: 0.4rem; font-family: var(--serif); font-size: 0.95rem; color: var(--timber-dark); }
-.oil-pips { color: var(--amber); letter-spacing: 0.18em; text-shadow: 0 0 6px rgba(232,163,61,0.6); }
+.oil-pips { color: var(--amber); font-size: 0.8em; letter-spacing: 0.05em; text-shadow: 0 0 6px rgba(232,163,61,0.6); }
 .chip-row { display: flex; gap: 0.4rem; margin-top: 0.55rem; flex-wrap: wrap; }
 .chip { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.06em;
   padding: 0.28rem 0.65rem; border-radius: 999px; cursor: pointer;
@@ -165,7 +165,12 @@ h2 { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.12em
 .menu-blurb, .panel-blurb { font-size: 0.98rem; line-height: 1.5; color: #4c3a28; margin-bottom: 1.1rem; }
 .menu-label { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.24em;
   font-size: 0.82rem; color: var(--timber); margin: 1.1rem 0 0.45rem; }
-.menu-foot { margin-top: 0.9rem; font-family: var(--serif); font-style: italic;
+.panel-menu { padding: 1.05rem 1.5rem 1rem; }
+.panel-menu h1 { font-size: clamp(2.3rem, 6vw, 3.15rem); }
+.panel-menu .menu-blurb { margin-bottom: 0.75rem; }
+.panel-menu .menu-label { margin: 0.75rem 0 0.35rem; }
+.panel-menu .btn-primary { padding: 0.58rem 1rem; }
+.menu-foot { margin-top: 0.65rem; font-family: var(--serif); font-style: italic;
   font-size: 0.85rem; color: var(--timber); }
 .btn { display: block; width: 100%; margin: 0.45rem 0; padding: 0.72rem 1rem; cursor: pointer;
   font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.1em; font-size: 1.05rem;
@@ -179,17 +184,18 @@ h2 { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.12em
 .btn:active { transform: scale(0.98); }
 .menu-row { display: flex; gap: 0.5rem; }
 .menu-row .btn { flex: 1; font-size: 0.92rem; padding: 0.55rem 0.3rem; }
-.crossing-cards { display: flex; gap: 0.55rem; }
-.crossing-card { flex: 1; padding: 0.6rem 0.35rem 0.55rem; cursor: pointer; text-align: center;
+.crossing-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.45rem; }
+.crossing-card { padding: 0.45rem 0.2rem 0.4rem; cursor: pointer; text-align: center;
   background: linear-gradient(175deg, rgba(20,80,90,0.16), rgba(20,80,90,0.05));
   border: 2px solid var(--teal); border-radius: 6px 14px 6px 14px; color: var(--teal-deep);
   font-family: var(--serif); transition: transform 0.12s, background 0.12s; }
 .crossing-card:hover:not(:disabled), .crossing-card:focus-visible:not(:disabled) {
   transform: translateY(-3px); background: rgba(232,163,61,0.3); outline: none; }
 .crossing-card:disabled { opacity: 0.45; cursor: default; border-style: dashed; }
-.crossing-card .num { display: block; font-size: 1.5rem; font-weight: 700; }
-.crossing-card .name { display: block; font-variant: small-caps; letter-spacing: 0.05em; font-size: 0.85rem; }
-.crossing-card .best { display: block; font-size: 0.78rem; color: var(--timber); margin-top: 0.2rem; }
+.crossing-card .num { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.1; }
+.crossing-card .name { display: block; font-variant: small-caps; letter-spacing: 0.02em; font-size: 0.7rem; line-height: 1.12; min-height: 2.24em; }
+.crossing-card .best { display: block; font-size: 0.7rem; color: var(--timber); margin-top: 0.15rem; }
+.crate-dot { width: 0.8rem; height: 0.8rem; flex: none; background: linear-gradient(135deg, var(--timber) 55%, var(--amber) 56%); border: 2px solid rgba(43,32,24,0.55); border-radius: 2px; }
 .how-list { text-align: left; margin: 0 0 1.1rem 1.15rem; line-height: 1.55; font-size: 0.97rem; color: #3d2c20; }
 .how-list li { margin-bottom: 0.5rem; }
 .setting { display: flex; align-items: center; gap: 0.7rem; padding: 0.55rem 0.4rem;
@@ -202,6 +208,9 @@ h2 { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.12em
   line-height: 5rem; margin: 0.2rem 0 0.7rem; background: rgba(36,22,48,0.88); }
 .score-line { font-family: var(--serif); font-size: 1.15rem; color: var(--teal-deep); margin-bottom: 1rem; }
 
+@media (max-height: 780px) {
+  .menu-foot { display: none; }
+}
 @media (max-width: 760px) {
   #manifest { width: 13.5rem; bottom: 8.6rem; left: 0.6rem; padding: 0.6rem 0.7rem; }
   .hint { display: none; }

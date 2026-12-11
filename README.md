@@ -5,12 +5,13 @@ time across a teal river, ride the current where it helps, mind the
 lantern oil, and land every passenger at their flagged dock before the
 last light runs out.
 
-**Play:** https://namdev-muse.github.io/lantern-ferry/ *(live from the
-first milestone push)*
+**Play:** https://namdev-muse.github.io/lantern-ferry/
 
 ![Menu over the live dusk river](docs/screenshots/menu-1280x720.png)
 ![Crossing 1 — First Light](docs/screenshots/gameplay-1280x720.png)
 ![Crossing 2 — riding the current](docs/screenshots/crossing2-current-1280x720.png)
+![Crossing 7 — tea crates aboard](docs/screenshots/crossing7-cargo-1280x720.png)
+![Crossing 12 — The Whole River](docs/screenshots/crossing12-whole-river-1280x720.png)
 
 ## How to play
 
@@ -24,24 +25,35 @@ first milestone push)*
   deadlines.
 - **Lantern oil** — where the gauge shows, every pole burns one. An
   oil can on a dock refills the lantern, once.
+- **Cargo** — crates on a dock load aboard as you pass and must land
+  at their dock too. Light for now; the manifest lists them.
 - **Shoals and banks** refuse the hull — a refused pole costs nothing
   and names the reason.
 - Land everyone before the **last light** (the pole budget) fades.
   Par is the ferryman's best route, certified by an exact solver;
   match it for rank S.
 
-## Crossings (v0.1.0 — M1 core)
+## Crossings (v0.2.0 — M2 level craft)
 
-| # | Crossing | Teaches | Par | Budget |
-|---|----------|---------|-----|--------|
+| # | Crossing | Identity | Par | Budget |
+|---|----------|----------|-----|--------|
 | 1 | First Light | poling, shoal gaps | 8 | 10 |
 | 2 | The Drift | current drift | 10 | 13 |
 | 3 | Oil and Wren | lantern oil, a second passenger, patience | 11 | 14 |
+| 4 | North Water | north current, the can is with Bram | 12 | 15 |
+| 5 | Can in the Reeds | east current hurries you past Sella's dock | 13 | 16 |
+| 6 | Bench of Two | three fares, two seats — land someone first | 16 | 19 |
+| 7 | Tea Crates | first cargo, shallows, east current | 17 | 20 |
+| 8 | Wren's Deadline | patience bites if you dawdle | 18 | 21 |
+| 9 | The Eddy | west water north, east water south | 19 | 22 |
+| 10 | Two Cans | either oil detour feeds the crossing | 20 | 23 |
+| 11 | Plum Dusk | crates + three fares, order is everything | 22 | 25 |
+| 12 | The Whole River | every system at once, two crates | 23 | 26 |
 
-More crossings, the cargo-weight system (a heavy ferry drifts further
-and cannot cross shallows — already simulated and unit-tested, locked
-in the UI as a `?` slot), and the full depth readouts land in later
-milestones of the sprint.
+Pars are solver-certified and strictly increase from Crossing 3 on.
+Cargo is light in v0.2.0 (the heavy-hull rules — a laden ferry drifts
+further and cannot cross shallows — are simulated and unit-tested,
+and land as a depth system in a later milestone).
 
 ## Design notes
 
