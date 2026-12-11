@@ -1,5 +1,40 @@
 # Lantern Ferry — devlog
 
+## v0.5.0 — M5 graphics & menu max-out (2026-12-12)
+
+- Layered backdrop: plum ridges pushed back, a far-bank village
+  (lit windows, chimneys) behind a pine tree line, a string of
+  shore lanterns, drifting mist bands, floating paper lanterns,
+  fireflies, and foreground reed silhouettes. The giant intruding
+  hills are gone; the camera tilts a touch lower so the shore the
+  ferry serves is in frame.
+- Water: the flat teal checkerboard is replaced by ripple-textured
+  tiles with deterministic per-cell tint drift and a soft emissive
+  lift; the grid reads by seams and light. Shallows get sand bars,
+  ripple rings and reeds; shoals get moss caps; current chevrons
+  gain a trailing echo.
+- Hero ferry: straked hull texture, gunwale trim, painted bow eyes,
+  bench cushions, rope coil and bucket, scalloped canopy fringe, a
+  string of mini lanterns under the eaves, a stern lantern, and a
+  bow-lantern halo sprite that breathes with the oil gauge. The
+  poler gains a rust scarf and sash; passengers gain arms, hands,
+  satchels and cloak-hem trim. Heavy cargo rides the foredeck where
+  the double stack reads clear of the canopy.
+- Banks and docks dressed: grass texture with dusk flowers, varied
+  pine/round-canopy trees with blossom, shoreline stones, mooring
+  bollards, rope coils and barrels; destination docks ringed in the
+  passenger's cloak colour; oil cans glow with an amber ring.
+- Dock-board UI kit finished: stitched-canvas panels and manifest,
+  timber-grain HUD plank with brass rivets, lantern-lit primary
+  button, river-sliver crossing cards with lit-lantern dots,
+  engraved compass tick ring, unmistakable keyboard focus, and a
+  reduced-motion respect. Menu framing shifted so the demo ferry
+  poles clear of the panel.
+- Visual-only milestone: sim, pars and budgets untouched. Tests:
+  smoke 223/223, bot 115/115, render-check + tail-check +
+  screenshots re-run for v0.5.0; size sweep eye-inspected at
+  1280x720 / 2560x1080 / 1080x2340.
+
 ## v0.4.0 — M4 depth systems (2026-12-11)
 
 - Heavy cargo unlocked: the tea crates (C10, C12) and lamp oil (C11)
