@@ -1,4 +1,4 @@
-// Lantern Ferry v0.2.0 — pure deterministic sim (no DOM, no Three.js,
+// Lantern Ferry v0.3.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: pole the ferry one cell N/E/S/W
 // (or wait); after each move the marked river current drifts the ferry
 // downstream. Deliver every passenger to their dock before the turn
@@ -19,7 +19,7 @@
 // never where to go. Denied moves (shoal, bank, full bench, empty oil,
 // shallows under a heavy load) cost no turn and name the reason.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, label: 'north' },

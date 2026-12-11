@@ -1,4 +1,4 @@
-// Lantern Ferry v0.2.0 — 3D river-ferry puzzle (Three.js 0.160.0,
+// Lantern Ferry v0.3.0 — 3D river-ferry puzzle (Three.js 0.160.0,
 // pinned CDN import map, no build step). The sim lives in physics.js
 // (pure, deterministic); this file is scene, UI, juice and sound.
 // One verb: pole the ferry one cell. Discrete taps only. No oracle:
@@ -40,6 +40,12 @@ const state = {
   feedback: {},   // audit counters per event type
   trauma: 0,
   boardOffsetX: 3.3, // menu framing: river sits right of the panel
+  // M3 feel state (visual only, never sim): lantern flare/gutter,
+  // poler dip, ferry lean, chevron pulse, HUD score counting.
+  lanternFlare: 0, lanternGutter: 0, gutterTarget: 0,
+  poleAnim: 0, ferryLean: 0, chevronPulse: 0,
+  displayedScore: 0, scoreTarget: 0, prevScore: 0,
+  prevStatus: {}, // manifest id -> status, for row-change highlight
 };
 function bumpFeedback(type) { state.feedback[type] = (state.feedback[type] || 0) + 1; }
 
@@ -84,28 +90,73 @@ function noiseBurst(dur, gain, freq) {
 }
 const sfx = {
   pole() { noiseBurst(0.22, 0.14, 900); tone(196, 0.18, { type: 'triangle', gain: 0.07, slide: 147 }); },
+  waited() { noiseBurst(0.16, 0.05, 500); tone(330, 0.22, { type: 'sine', gain: 0.035, slide: 294 }); },
   drift() { noiseBurst(0.3, 0.1, 600); tone(262, 0.24, { type: 'sine', gain: 0.06, slide: 330 }); },
-  denied() { tone(110, 0.16, { type: 'square', gain: 0.06, slide: 82 }); noiseBurst(0.08, 0.08, 400); },
+  driftBlocked() { tone(87, 0.2, { type: 'triangle', gain: 0.11, slide: 65 }); noiseBurst(0.14, 0.1, 350); },
+  // Denied pitch names the category: hull refusals knock low, a full
+  // bench chatters, a dry lantern sputters down.
+  denied(reason = '') {
+    if (reason === 'bench-full') {
+      tone(392, 0.09, { type: 'square', gain: 0.045 });
+      tone(330, 0.12, { type: 'square', gain: 0.045, delay: 0.09 });
+    } else if (reason === 'empty-oil') {
+      tone(220, 0.28, { type: 'triangle', gain: 0.08, slide: 98 });
+      noiseBurst(0.1, 0.06, 700);
+    } else {
+      tone(110, 0.16, { type: 'square', gain: 0.06, slide: 82 });
+      noiseBurst(0.08, 0.08, 400);
+    }
+  },
   boarded() { tone(523, 0.14, { gain: 0.1 }); tone(659, 0.18, { gain: 0.1, delay: 0.09 }); },
+  cargoLoaded() { noiseBurst(0.1, 0.12, 320); tone(174, 0.16, { type: 'triangle', gain: 0.09, slide: 131 }); tone(349, 0.12, { gain: 0.05, delay: 0.08 }); },
   delivered() { [523, 659, 784].forEach((f, i) => tone(f, 0.22, { gain: 0.11, delay: i * 0.1 })); },
-  oil() { tone(392, 0.16, { type: 'triangle', gain: 0.1 }); tone(587, 0.24, { gain: 0.1, delay: 0.1 }); },
+  cargoDelivered() { [440, 587].forEach((f, i) => tone(f, 0.2, { type: 'triangle', gain: 0.1, delay: i * 0.11 })); noiseBurst(0.08, 0.06, 420); },
+  oil() { tone(392, 0.16, { type: 'triangle', gain: 0.1 }); tone(587, 0.24, { gain: 0.1, delay: 0.1 }); noiseBurst(0.18, 0.05, 1400); },
+  restart() { noiseBurst(0.14, 0.07, 1100); [330, 494].forEach((f, i) => tone(f, 0.2, { type: 'triangle', gain: 0.08, delay: i * 0.09 })); },
   hover() { tone(880, 0.05, { gain: 0.025 }); },
   press() { tone(440, 0.08, { type: 'triangle', gain: 0.07 }); },
   win() { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.34, { gain: 0.12, delay: i * 0.13 })); },
   lose() { [330, 262, 196, 147].forEach((f, i) => tone(f, 0.36, { type: 'triangle', gain: 0.11, delay: i * 0.16 })); },
 };
-// Generative river music: slow pentatonic plucks over a low drone note,
-// lifts a fifth once half the passengers are ashore.
+// Generative river music, layered by passengers ashore (M3):
+//   layer 0 — nobody ashore: low drone + sparse pentatonic pluck
+//   layer 1 — first passenger ashore: a harmony fifth joins
+//   layer 2 — half (or more) ashore: octave sparkle + answering pluck
+//   layer 3 — everyone ashore: the full lift, brighter and busier
+// Low light (<=3) or low oil (<=2) adds tension colour: the pluck
+// thins out and leans on a flattened note, without nagging.
 const SCALE = [220, 262, 294, 330, 392, 440, 523];
+function musicState() {
+  const run = state.run;
+  const total = run ? run.level.passengers.length : 0;
+  const delivered = run ? deliveredCount(run) : 0;
+  let layer = 0;
+  if (total > 0 && delivered >= total) layer = 3;
+  else if (total > 0 && delivered * 2 >= total && delivered > 0) layer = 2;
+  else if (delivered > 0) layer = 1;
+  const tension = !!(run && state.screen === 'playing' &&
+    ((run.level.budget - run.turn) <= 3 || (run.level.oil && run.oil <= 2)));
+  return { layer, delivered, total, tension };
+}
 function musicTick() {
   if (!audioCtx || state.muted || !state.settings.music) return;
-  if (state.screen !== 'playing' && state.screen !== 'menu') return;
+  if (!['playing', 'menu', 'complete'].includes(state.screen)) return;
   musicStep++;
-  const lift = state.run && deliveredCount(state.run) > 0 ? 1.5 : 1;
-  if (musicStep % 4 === 0) tone(110 * lift, 1.6, { type: 'triangle', gain: 0.045 });
-  const note = SCALE[(musicStep * 3 + Math.floor(musicStep / 4)) % SCALE.length];
+  const { layer, tension } = musicState();
+  const lift = [1, 1.125, 1.25, 1.5][layer];
+  if (musicStep % 4 === 0) {
+    tone(110 * (tension ? 0.94 : lift), 1.6, { type: 'triangle', gain: 0.045 });
+    if (layer >= 1) tone(165 * lift, 1.5, { type: 'sine', gain: 0.03 });
+  }
+  if (tension && musicStep % 2 === 1) return; // sparser under tension
+  let note = SCALE[(musicStep * 3 + Math.floor(musicStep / 4)) % SCALE.length];
+  if (tension && musicStep % 4 === 2) note *= Math.pow(2, -1 / 12); // flattened colour
   tone(note * lift, 0.7, { type: 'triangle', gain: 0.05 });
-  if (musicStep % 8 === 6) tone(note * 2 * lift, 0.5, { gain: 0.025 });
+  if (layer >= 1 && musicStep % 2 === 0) tone(note * 1.5 * lift, 0.55, { gain: 0.022 });
+  if (layer >= 2 && musicStep % 4 === 3) tone(note * 2 * lift, 0.5, { gain: 0.028 });
+  if (layer >= 3 && musicStep % 2 === 1) {
+    tone(SCALE[(musicStep * 5) % SCALE.length] * lift, 0.45, { type: 'triangle', gain: 0.035, delay: 0.16 });
+  }
 }
 function startMusic() {
   if (musicTimer) return;
@@ -312,6 +363,10 @@ function makeLanternPost(height = 1.5) {
 const ferry = new THREE.Group();
 let ferryLanternLight = null;
 let ferryLanternGlass = null;
+let ferryLanternLamp = null; // lamp group, scaled on refill flare
+let polerGroup = null;       // M3: dip animation on every pole
+let poleMesh = null;
+let polerArm = null;
 let aboardGroup = null;
 {
   const hull = box(1.15, 0.34, 0.78, MAT.hull, 0, 0.2, 0);
@@ -346,6 +401,7 @@ let aboardGroup = null;
   ferryLanternGlass = box(0.21, 0.3, 0.21, MAT.lanternGlass.clone(), 0, 0, 0);
   lamp.add(ferryLanternGlass);
   lamp.add(box(0.26, 0.05, 0.26, MAT.iron, 0, -0.18, 0));
+  ferryLanternLamp = lamp;
   ferry.add(lamp);
   ferryLanternLight = new THREE.PointLight(PALETTE.amber, 14, 9, 1.8);
   ferryLanternLight.position.set(0.88, 1.6, 0);
@@ -364,6 +420,7 @@ let aboardGroup = null;
   const arm = cyl(0.045, 0.045, 0.55, MAT.silhouette, -0.2, 0.55, 0.16, 8);
   arm.rotation.z = 0.9; arm.rotation.x = -0.5;
   poler.add(arm);
+  polerGroup = poler; poleMesh = pole; polerArm = arm;
   ferry.add(poler);
   aboardGroup = new THREE.Group();
   ferry.add(aboardGroup);
@@ -392,6 +449,62 @@ function splash(x, y, z, n = 16, spread = 0.9) {
     wakeVel[j * 3 + 2] = (Math.random() - 0.5) * spread;
     wakeLife[j] = 0.55 + Math.random() * 0.4;
   }
+}
+
+// M3: pooled expanding ripple rings (flat torus on the water) and a
+// pooled amber spark burst for lantern-tier events. Both are fixed
+// pools — no per-frame allocation in the animate loop.
+const RIPPLE_N = 28;
+const ripples = [];
+{
+  const geo = new THREE.TorusGeometry(0.5, 0.022, 6, 36);
+  for (let i = 0; i < RIPPLE_N; i++) {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: 0xe8f0e4, transparent: true, opacity: 0, depthWrite: false }));
+    mesh.rotation.x = Math.PI / 2;
+    mesh.visible = false;
+    scene.add(mesh);
+    ripples.push({ mesh, life: 0, max: 1, grow: 2.2 });
+  }
+}
+let rippleIdx = 0;
+function spawnRipple(x, z, { color = 0xe8f0e4, grow = 2.4, life = 0.9 } = {}) {
+  const r = ripples[rippleIdx]; rippleIdx = (rippleIdx + 1) % RIPPLE_N;
+  r.mesh.position.set(x, -0.04, z);
+  r.mesh.material.color.setHex(color);
+  r.mesh.scale.setScalar(0.35);
+  r.mesh.visible = true;
+  r.life = life; r.max = life; r.grow = grow;
+}
+const SPARK_N = 200;
+const sparkGeo = new THREE.BufferGeometry();
+const sparkPos = new Float32Array(SPARK_N * 3);
+const sparkVel = new Float32Array(SPARK_N * 3);
+const sparkLife = new Float32Array(SPARK_N);
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+  color: 0xffc766, size: 0.075, transparent: true, opacity: 0.95, depthWrite: false }));
+sparks.frustumCulled = false;
+scene.add(sparks);
+let sparkIdx = 0;
+function spawnSparks(x, y, z, n = 22) {
+  for (let i = 0; i < n; i++) {
+    const j = sparkIdx; sparkIdx = (sparkIdx + 1) % SPARK_N;
+    sparkPos[j * 3] = x; sparkPos[j * 3 + 1] = y; sparkPos[j * 3 + 2] = z;
+    const a = Math.random() * Math.PI * 2;
+    const r = 0.4 + Math.random() * 1.1;
+    sparkVel[j * 3] = Math.cos(a) * r;
+    sparkVel[j * 3 + 1] = 1.1 + Math.random() * 1.6;
+    sparkVel[j * 3 + 2] = Math.sin(a) * r;
+    sparkLife[j] = 0.6 + Math.random() * 0.55;
+  }
+}
+const _stern = new THREE.Vector3();
+function sternWorld() {
+  _stern.set(-0.95, 0, 0.3);
+  ferry.localToWorld(_stern);
+  _stern.y = 0.02;
+  return _stern;
 }
 
 // --- board -------------------------------------------------------------------
@@ -646,13 +759,19 @@ function snapFerry(run) {
   ferry.position.copy(ferryWorldPos(run.level, run.x, run.y));
   ferryTween = null;
 }
-function tweenFerryThrough(level, points, done) {
+// points: [{x, y, kind}] — kind 'move' | 'drift' so the drift
+// feedback bundle can fire exactly on the drift beat (M3), not on a
+// guessed timer. onSegment(idx) fires as each beat begins.
+function tweenFerryThrough(level, points, done, onSegment = null) {
   if (!points.length) { if (done) done(); return; }
   ferryTween = {
     points: points.map((p) => ferryWorldPos(level, p.x, p.y)),
-    idx: 0, t: 0, from: ferry.position.clone(), done,
+    kinds: points.map((p) => p.kind || 'move'),
+    idx: 0, t: 0, from: ferry.position.clone(), done, onSegment,
+    wakeAt: 0,
   };
   state.animating = true;
+  if (onSegment) onSegment(0);
 }
 
 // ---------------------------------------------------------------- UI
@@ -675,24 +794,56 @@ function introCard(text) {
   els.intro.classList.add('show');
   setTimeout(() => els.intro.classList.remove('show'), 2100);
 }
-function pop(text, worldPos) {
+function pop(text, worldPos, cls = '') {
   const v = worldPos.clone().project(camera);
   const el = document.createElement('div');
-  el.className = 'pop';
+  el.className = 'pop' + (cls ? ' ' + cls : '');
   el.textContent = text;
   el.style.left = ((v.x * 0.5 + 0.5) * 100) + '%';
   el.style.top = ((-v.y * 0.5 + 0.5) * 100) + '%';
   els.pops.appendChild(el);
   setTimeout(() => el.remove(), 1700);
 }
-function flashLantern() {
+function flashEl(background) {
   if (!state.settings.flash) return;
+  els.flash.style.background = background;
   els.flash.style.transition = 'none';
   els.flash.style.opacity = '1';
   requestAnimationFrame(() => {
     els.flash.style.transition = 'opacity 0.55s ease';
     els.flash.style.opacity = '0';
   });
+}
+function flashLantern() {
+  flashEl('radial-gradient(ellipse at 50% 55%, rgba(255, 199, 102, 0.5), transparent 65%)');
+}
+function flashDenied() {
+  // Rust vignette pulse for a refused pole (respects the flash setting).
+  flashEl('radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(200, 84, 60, 0.55) 100%)');
+}
+// Restart a CSS pulse animation on an element (HUD / manifest rows).
+function pulseEl(el, cls = 'pulse') {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth; // restart the animation
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), 750);
+}
+function pulseManifestRow(id) {
+  pulseEl(document.querySelector(`.manifest-row[data-id="${id}"]`), 'row-pulse');
+}
+// Compass pressed/denied highlight for EVERY input path — compass
+// click, key tap and the test hook all light the rose (M3).
+const compassTimers = {};
+function pressCompass(action, kind = 'pressed') {
+  const btn = document.querySelector(`.compass-btn[data-dir="${action}"]`);
+  if (!btn) return;
+  btn.classList.remove('pressed', 'denied-press');
+  void btn.offsetWidth;
+  btn.classList.add(kind === 'denied' ? 'denied-press' : 'pressed');
+  clearTimeout(compassTimers[action]);
+  compassTimers[action] = setTimeout(
+    () => btn.classList.remove('pressed', 'denied-press'), 2400);
 }
 
 function showScreen(name) {
@@ -718,19 +869,32 @@ function updateHud() {
   lightEl.textContent = '☀ ' + lightLeft;
   lightEl.classList.toggle('low', lightLeft <= 3);
   $('hud-turns').textContent = `Pole ${run.turn} / ${level.budget} · par ${level.par}`;
-  $('hud-score').textContent = run.score + ' pts';
+  // Animated score: count toward the target in the render loop,
+  // pulse the readout when points land.
+  state.scoreTarget = run.score;
+  if (run.turn === 0) { state.displayedScore = run.score; state.prevScore = run.score; }
+  if (run.score > state.prevScore) pulseEl($('hud-score'));
+  state.prevScore = run.score;
+  $('hud-score').textContent = Math.round(state.displayedScore) + ' pts';
   $('hud-light-bar').style.width = Math.max(0, (lightLeft / level.budget) * 100) + '%';
   const rows = $('manifest-rows');
   rows.innerHTML = '';
+  const firstRender = Object.keys(state.prevStatus).length === 0;
+  const nextStatus = {};
   run.passengers.forEach((p, i) => {
     const def = level.passengers[i];
+    const patienceLeft = def.patience != null ? def.patience - run.turn : null;
     const row = document.createElement('div');
-    row.className = 'manifest-row' + (p.status === 'delivered' ? ' delivered' : '');
+    row.dataset.id = p.id;
+    row.className = 'manifest-row' + (p.status === 'delivered' ? ' delivered' : '') +
+      (patienceLeft != null && patienceLeft <= 3 && p.status !== 'delivered' ? ' urgent' : '') +
+      (!firstRender && state.prevStatus[p.id] && state.prevStatus[p.id] !== p.status ? ' changed' : '');
+    nextStatus[p.id] = p.status;
     const where = p.status === 'delivered' ? 'ashore ✓'
       : p.status === 'aboard' ? 'aboard'
         : 'waiting';
-    const patience = def.patience != null && p.status !== 'delivered'
-      ? ` · patience ${Math.max(0, def.patience - run.turn)}` : '';
+    const patience = patienceLeft != null && p.status !== 'delivered'
+      ? ` · patience ${Math.max(0, patienceLeft)}` : '';
     row.innerHTML = `<span class="cloak-dot" style="background:${cloakCss(p.id)}"></span>` +
       `<span>${def.name}</span><span class="where">${where}${patience}</span>`;
     rows.appendChild(row);
@@ -738,13 +902,17 @@ function updateHud() {
   run.cargo.forEach((c, i) => {
     const def = level.cargo[i];
     const row = document.createElement('div');
-    row.className = 'manifest-row cargo-row' + (c.status === 'delivered' ? ' delivered' : '');
+    row.dataset.id = c.id;
+    row.className = 'manifest-row cargo-row' + (c.status === 'delivered' ? ' delivered' : '') +
+      (!firstRender && state.prevStatus[c.id] && state.prevStatus[c.id] !== c.status ? ' changed' : '');
+    nextStatus[c.id] = c.status;
     const where = c.status === 'delivered' ? 'landed ✓'
       : c.status === 'aboard' ? 'aboard' : 'waiting';
     row.innerHTML = '<span class="crate-dot" aria-hidden="true"></span>' +
       `<span>${def.name}</span><span class="where">${where}</span>`;
     rows.appendChild(row);
   });
+  state.prevStatus = nextStatus;
   const cargoChip = $('chip-cargo');
   const hasCargo = (level.cargo || []).length > 0;
   cargoChip.textContent = hasCargo ? 'Cargo' : 'Cargo\u00a0?';
@@ -753,10 +921,46 @@ function updateHud() {
   if (level.oil) {
     const pips = '●'.repeat(Math.max(0, run.oil)) + '○'.repeat(Math.max(0, level.oil.cap - run.oil));
     oilLine.innerHTML = `Lantern oil <span class="oil-pips">${pips}</span> ${run.oil}/${level.oil.cap}`;
+    oilLine.classList.toggle('oil-low', run.oil <= 2);
   } else {
     oilLine.textContent = 'Lantern full — no oil worries on this crossing.';
+    oilLine.classList.remove('oil-low');
   }
-  $('hint').textContent = level.hint;
+  $('hint').textContent = dynamicHint(run);
+}
+
+// The level hint teaches at first contact; once the crossing is under
+// way it would go stale, so it gives way to a current-state line —
+// where things ARE (aboard / ashore / waiting / oil / light), never
+// where to pole. No oracle.
+function dynamicHint(run) {
+  const level = run.level;
+  if (run.turn === 0) return level.hint;
+  const names = (status) => run.passengers
+    .filter((p) => p.status === status)
+    .map((p) => level.passengers.find((d) => d.id === p.id).name);
+  const aboard = names('aboard');
+  const ashore = names('delivered');
+  const waiting = names('waiting');
+  const cargoAboard = run.cargo.filter((c) => c.status === 'aboard')
+    .map((c) => level.cargo.find((d) => d.id === c.id).name);
+  if (level.oil && run.oil <= 2 && run.phase === 'playing') {
+    return `The lantern sputters — ${run.oil} pole${run.oil === 1 ? '' : 's'} of oil left in it.`;
+  }
+  if (ashore.length && waiting.length) {
+    return `${ashore.join(' and ')} ashore. ${waiting.join(' and ')} still waiting under the dock lanterns.`;
+  }
+  if (aboard.length && waiting.length) {
+    return `${aboard.join(' and ')} aboard; ${waiting.join(' and ')} still waiting. The bench holds ${level.bench}.`;
+  }
+  if (aboard.length) {
+    return `${aboard.join(' and ')} aboard${cargoAboard.length ? ` with the ${cargoAboard.join(' and ').toLowerCase()}` : ''} — their dock flies their cloak colour.`;
+  }
+  if (ashore.length && cargoAboard.length) {
+    return `Everyone ashore; the ${cargoAboard.join(' and ').toLowerCase()} still ride${cargoAboard.length === 1 ? 's' : ''} with you.`;
+  }
+  if (waiting.length) return `${waiting.join(' and ')} waiting under the dock lanterns.`;
+  return level.hint;
 }
 
 function refreshMenu() {
@@ -793,6 +997,9 @@ function toMenu() {
   state.screen = 'menu';
   state.overlay = null;
   state.run = null;
+  pendingFeedback = null;
+  state.gutterTarget = 0;
+  document.body.classList.remove('guttered');
   state.boardOffsetX = 3.3;
   setHudVisible(false);
   refreshMenu();
@@ -800,13 +1007,33 @@ function toMenu() {
   startDemo();
   $('btn-play').focus();
 }
-function startCrossing(id) {
+// M3 pending feedback: drift bundles fire on the drift beat, arrival
+// bundles (board / deliver / oil / cargo) fire when the ferry ARRIVES
+// (tween done) — not instantly before it travels. If the next pole
+// interrupts the tween, pending bundles flush immediately so no event
+// ever goes dead or unreadable.
+let pendingFeedback = null; // {drift: [fn], arrival: fn|null}
+function flushPendingFeedback() {
+  if (!pendingFeedback) return;
+  const pending = pendingFeedback;
+  pendingFeedback = null;
+  pending.drift.forEach((fn) => fn());
+  if (pending.arrival) pending.arrival();
+}
+
+function startCrossing(id, opts = {}) {
   const level = levelById(id);
   if (!level) return;
   ensureAudio(); startMusic();
+  pendingFeedback = null; // a fresh crossing owes no old bundles
   state.levelId = id;
   state.screen = 'playing';
   state.demo = null;
+  state.gutterTarget = 0;
+  state.lanternGutter = 0;
+  document.body.classList.remove('guttered');
+  state.prevStatus = {};
+  state.displayedScore = 0; state.scoreTarget = 0; state.prevScore = 0;
   // Wide crossings sit right of centre so the west dock and ferry
   // clear the manifest card.
   state.boardOffsetX = level.w >= 9 ? 0.85 : 0;
@@ -819,6 +1046,16 @@ function startCrossing(id) {
   updateHud();
   introCard(`Crossing ${level.id} — ${level.name}`);
   els.sr.textContent = `Crossing ${level.id}, ${level.name}. ${level.hint}`;
+  if (opts.restart) {
+    // Restart bundle: relit lantern, named in toast + sr-status.
+    bumpFeedback('restart');
+    sfx.restart();
+    state.lanternFlare = 1;
+    flashLantern();
+    spawnSparks(ferry.position.x, 1.5, ferry.position.z, 26);
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 3 });
+    toast('Lantern relit — crossing reset.');
+  }
 }
 
 function finishCrossing() {
@@ -843,8 +1080,20 @@ function finishCrossing() {
       `${level.name} landed in ${run.turn} poles (par ${level.par}, budget ${level.budget}).` +
       (level.id >= LEVELS.length ? ' The whole river is lit.' : '');
     $('complete-score').textContent = `${run.score} pts · best ${state.best[level.id].score} pts`;
-    $('btn-next').textContent = level.id >= LEVELS.length ? 'Back to the dock' : 'Next crossing';
+    const isFinal = level.id >= LEVELS.length;
+    $('btn-next').textContent = isFinal ? 'Back to the dock' : 'Next crossing';
+    // On the final crossing btn-next already says "Back to the dock" —
+    // hide the duplicate menu button (M2 polish fix).
+    $('btn-menu-complete').classList.toggle('hidden', isFinal);
+    // Clear celebration: spark burst, amber ripples, lantern flare,
+    // rank badge pops when the panel lands.
     sfx.win(); flashLantern();
+    state.lanternFlare = 1;
+    spawnSparks(ferry.position.x, 1.6, ferry.position.z, 46);
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 3.6, life: 1.2 });
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0xe8f0e4, grow: 2.4, life: 1 });
+    pulseEl($('complete-rank'), 'badge-pop');
+    els.sr.textContent = `Crossing ${level.id} clear — rank ${rank}, ${run.score} points.`;
     bumpFeedback('win');
     setTimeout(() => { if (state.screen === 'complete') { showScreen('complete'); $('btn-next').focus(); } }, 650);
   } else if (run.phase === 'failed') {
@@ -859,76 +1108,217 @@ function finishCrossing() {
     $('gameover-line').textContent = (failEvent && failEvent.text ? failEvent.text + ' ' : '') +
       `${deliveredCount(run)} of ${level.passengers.length} passengers ashore in ${run.turn} poles.`;
     $('gameover-score').textContent = `${run.score} pts`;
+    // Fail gutter: the lantern dies down and the dusk closes in.
     sfx.lose();
+    state.gutterTarget = 1;
+    document.body.classList.add('guttered');
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0xc8543c, grow: 2, life: 1.1 });
+    els.sr.textContent = `${titles[run.failReason] || 'The crossing is lost'} — ${run.score} points.`;
     bumpFeedback('lose');
     setTimeout(() => { if (state.screen === 'gameover') { showScreen('gameover'); $('btn-retry').focus(); } }, 650);
   }
 }
 
+// Denied pop labels name the refusal category at a glance; the toast
+// carries the full sentence. Post-action cue, never an oracle.
+const DENIED_POPS = {
+  shoal: 'Shoal!', bank: 'Bank!', shallows: 'Too heavy',
+  'empty-oil': 'Dry lantern', 'bench-full': 'Bench full',
+  'crossing-over': 'Crossing over', unknown: 'No such pole',
+};
+const DIR_LABELS = { N: 'north', E: 'east', S: 'south', W: 'west' };
+
 // The one public verb, shared by compass, keys and the test hook.
+// M3 feedback tiers, every event within ~100ms of its beat:
+//   immediate — pole / waited / denied bundles fire on the tap
+//   drift beat — current carry / drift-blocked fire as drift begins
+//   arrival — board / cargo / oil / deliver fire when the ferry lands
 function doMove(action) {
   if (state.screen !== 'playing' || !state.run) return { ok: false, reason: 'not-playing' };
   ensureAudio(); startMusic();
+  // A new tap interrupts the last tween: flush its pending bundles
+  // first so arrival feedback is never swallowed.
+  flushPendingFeedback();
+  if (state.screen !== 'playing' || !state.run) return { ok: false, reason: 'not-playing' };
   const run = state.run;
   const level = run.level;
   const res = act(run, action);
+
   if (!res.ok) {
+    // Denied bundle, per reason: named toast, rust vignette pulse,
+    // compass denied shake, category pop, nudge, splash at the hull.
     bumpFeedback('denied:' + res.reason);
-    sfx.denied();
+    sfx.denied(res.reason);
     toast(res.text);
+    flashDenied();
+    pressCompass(action, 'denied');
+    pop(DENIED_POPS[res.reason] || 'Refused',
+      ferry.position.clone().add(new THREE.Vector3(0, 1.7, 0)), 'pop-denied');
     state.trauma = Math.min(1, state.trauma + 0.22);
-    // Nudge toward the refused cell and back — the refusal is visible.
     const d = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], wait: [0, 0] }[action] || [0, 0];
+    splash(ferry.position.x + d[0] * 0.8, 0.05, ferry.position.z + d[1] * 0.8, 12, 0.7);
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0xc8543c, grow: 1.8, life: 0.7 });
+    // Nudge toward the refused cell and back — the refusal is visible.
     const base = ferryWorldPos(level, run.x, run.y);
     ferryTween = {
       points: [base.clone().add(new THREE.Vector3(d[0] * 0.22, 0, d[1] * 0.22)), base],
-      idx: 0, t: 0, from: ferry.position.clone(), done: null, fast: true,
+      kinds: ['move', 'move'],
+      idx: 0, t: 0, from: ferry.position.clone(), done: null, fast: true, wakeAt: 0,
     };
     state.animating = true;
     return res;
   }
+
   const waypoints = [];
-  let deliveredNow = [];
+  const arrivalEvents = [];
+  const driftEvents = [];
+  let driftBlocked = null;
   for (const e of res.events) {
-    bumpFeedback(e.type);
-    if (e.type === 'moved' || e.type === 'drifted') waypoints.push(e.to);
-    if (e.type === 'boarded') { sfx.boarded(); toast(`${e.name} steps aboard.`); }
-    if (e.type === 'delivered') { deliveredNow.push(e); }
-    if (e.type === 'oil-refilled') { sfx.oil(); toast('Lantern refilled from the oil can.'); flashLantern(); }
-    if (e.type === 'cargo-loaded') { sfx.boarded(); toast(`${e.name} loaded aboard.`); }
-    if (e.type === 'cargo-delivered') {
-      sfx.delivered();
-      toast(`${e.name} landed.`);
-      pop(`${e.name} +150`, ferry.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
+    bumpFeedback(e.type); // moved / waited / drifted / boarded / ...
+    if (e.type === 'moved') waypoints.push({ x: e.to.x, y: e.to.y, kind: 'move' });
+    if (e.type === 'drifted') { waypoints.push({ x: e.to.x, y: e.to.y, kind: 'drift' }); driftEvents.push(e); }
+    if (['boarded', 'delivered', 'cargo-loaded', 'cargo-delivered', 'oil-refilled'].includes(e.type)) {
+      arrivalEvents.push(e);
     }
-    if (e.type === 'denied') { sfx.denied(); toast(e.text); }
-    if (e.type === 'drift-blocked') toast('The current pushes, but the shoal holds you fast.');
+    if (e.type === 'denied') arrivalEvents.push(e); // bench-full, on arrival
+    if (e.type === 'drift-blocked') driftBlocked = e;
   }
-  sfx.pole();
-  if (res.events.some((e) => e.type === 'drifted')) setTimeout(() => sfx.drift(), 240);
-  tweenFerryThrough(level, waypoints, () => {
-    syncViews(run);
-    if (deliveredNow.length) {
-      sfx.delivered();
-      state.trauma = Math.min(1, state.trauma + 0.18);
-      deliveredNow.forEach((e) => {
-        toast(`${e.name} is ashore.`);
-        pop(`${e.name} ashore +300`, ferry.position.clone().add(new THREE.Vector3(0, 1.6, 0)));
-      });
-      flashLantern();
-    }
-    if (run.phase !== 'playing') finishCrossing();
+
+  // --- immediate bundle: the pole (or the wait) answers at once ---
+  pressCompass(action);
+  pulseEl($('hud-light'));
+  if (action === 'wait') {
+    sfx.waited();
+    spawnRipple(ferry.position.x, ferry.position.z, { grow: 1.7, life: 0.8 });
+    splash(ferry.position.x, 0.04, ferry.position.z, 6, 0.5);
+    pop('wait', ferry.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 'pop-quiet');
+  } else {
+    bumpFeedback('pole');
+    sfx.pole();
+    state.poleAnim = 1;    // poler + pole dip
+    state.ferryLean = 0.055; // hull leans into the stroke
+    const stern = sternWorld();
+    splash(stern.x, 0.05, stern.z, 16, 0.95);
+    spawnRipple(stern.x, stern.z, { grow: 2.2 });
+    spawnRipple(ferry.position.x, ferry.position.z, { grow: 1.6, life: 0.7 });
+  }
+
+  // --- drift bundles, fired on the drift beat by the tween ---
+  const driftFns = driftEvents.map((e) => () => {
+    bumpFeedback('drift');
+    sfx.drift();
+    state.chevronPulse = 1;
+    splash(ferry.position.x, 0.05, ferry.position.z, 18, 1.1);
+    spawnRipple(ferry.position.x, ferry.position.z, { color: 0x4d9aa4, grow: 2.8 });
+    pop(`carried ${DIR_LABELS[e.dir]}`, ferry.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 'pop-drift');
+    toast(`The current carries you ${DIR_LABELS[e.dir]}.`);
   });
-  if (!waypoints.length) { // waited in place, no drift
+
+  // --- arrival bundle: fires when the ferry lands (tween done) ---
+  const arrivalFn = () => {
     syncViews(run);
+    updateHud();
+    const messages = [];
+    let popLift = 1.6;
+    const popAt = (text, cls) => {
+      pop(text, ferry.position.clone().add(new THREE.Vector3(0, popLift, 0)), cls);
+      popLift += 0.42;
+    };
+    for (const e of arrivalEvents) {
+      if (e.type === 'boarded') {
+        sfx.boarded();
+        spawnSparks(ferry.position.x, 1.1, ferry.position.z, 20);
+        spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 2.2 });
+        popAt(`${e.name} aboard`);
+        pulseManifestRow(e.id);
+        messages.push(`${e.name} steps aboard.`);
+      } else if (e.type === 'delivered') {
+        sfx.delivered();
+        state.trauma = Math.min(1, state.trauma + 0.18);
+        flashLantern();
+        state.lanternFlare = Math.max(state.lanternFlare, 0.7);
+        spawnSparks(ferry.position.x, 1.5, ferry.position.z, 34);
+        spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 3 });
+        popAt(`${e.name} ashore +300`);
+        pulseManifestRow(e.id);
+        messages.push(`${e.name} is ashore.`);
+      } else if (e.type === 'cargo-loaded') {
+        sfx.cargoLoaded();
+        splash(ferry.position.x, 0.05, ferry.position.z, 10, 0.7);
+        spawnSparks(ferry.position.x, 0.9, ferry.position.z, 10);
+        popAt(`${e.name} loaded`, 'pop-cargo');
+        pulseManifestRow(e.id);
+        messages.push(`${e.name} loaded aboard.`);
+      } else if (e.type === 'cargo-delivered') {
+        sfx.cargoDelivered();
+        flashLantern();
+        spawnSparks(ferry.position.x, 1.2, ferry.position.z, 24);
+        spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 2.6 });
+        popAt(`${e.name} landed +150`, 'pop-cargo');
+        pulseManifestRow(e.id);
+        messages.push(`${e.name} landed.`);
+      } else if (e.type === 'oil-refilled') {
+        sfx.oil();
+        flashLantern();
+        state.lanternFlare = 1; // refill flare, decays in the loop
+        spawnSparks(ferry.position.x, 1.6, ferry.position.z, 30);
+        spawnRipple(ferry.position.x, ferry.position.z, { color: 0xffc766, grow: 2.6 });
+        popAt(`+oil — lantern full (${e.oil})`);
+        pulseEl($('oil-line'), 'refill-pulse');
+        messages.push('Lantern refilled from the oil can.');
+      } else if (e.type === 'denied') { // bench-full at the dock
+        bumpFeedback('denied:' + (e.reason || 'bench-full'));
+        sfx.denied(e.reason);
+        flashDenied();
+        popAt(DENIED_POPS[e.reason] || 'Refused', 'pop-denied');
+        if (e.id) pulseManifestRow(e.id);
+        messages.push(e.text);
+      }
+    }
+    if (driftBlocked) {
+      bumpFeedback('drift-blocked-bundle');
+      sfx.driftBlocked();
+      state.trauma = Math.min(1, state.trauma + 0.12);
+      const d = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[driftBlocked.dir] || [0, 0];
+      splash(ferry.position.x + d[0] * 0.85, 0.06, ferry.position.z + d[1] * 0.85, 18, 0.9);
+      spawnRipple(ferry.position.x, ferry.position.z, { color: 0xc8543c, grow: 2 });
+      popAt('held fast', 'pop-denied');
+      messages.push('The current pushes, but the shoal holds you fast.');
+    }
+    // Low light / low oil warnings ride the arrival, never clobber it.
+    const lightLeft = level.budget - run.turn;
+    if (run.phase === 'playing' && lightLeft === 3) messages.push('Three poles of light left.');
+    if (run.phase === 'playing' && level.oil && run.oil === 2) {
+      messages.push('The lantern oil is low — two poles left in it.');
+    }
+    if (messages.length) toast(messages.join(' '), messages.length > 1 ? 3400 : 2600);
     if (run.phase !== 'playing') finishCrossing();
-  }
+  };
+
   updateHud();
-  const lightLeft = level.budget - run.turn;
-  if (run.phase === 'playing' && lightLeft === 3) toast('Three poles of light left.');
-  if (run.phase === 'playing' && level.oil && run.oil === 2) toast('The lantern oil is low — two poles left in it.');
+  if (!waypoints.length) {
+    // Waited in place with no drift: arrival is now.
+    driftFns.forEach((fn) => fn());
+    arrivalFn();
+  } else {
+    pendingFeedback = { drift: [...driftFns], arrival: arrivalFn };
+    let driftIdx = 0;
+    tweenFerryThrough(level, waypoints, () => {
+      if (pendingFeedback && pendingFeedback.arrival === arrivalFn) pendingFeedback = null;
+      arrivalFn();
+    }, (segIdx) => {
+      if (waypoints[segIdx].kind !== 'drift') return;
+      const fn = driftFns[driftIdx++];
+      if (!fn) return;
+      if (pendingFeedback) {
+        pendingFeedback.drift = pendingFeedback.drift.filter((f) => f !== fn);
+      }
+      fn();
+    });
+  }
   return res;
 }
+
 
 function pauseGame() {
   if (state.screen !== 'playing') return;
@@ -955,7 +1345,7 @@ window.addEventListener('keydown', (ev) => {
   if (ev.code === 'KeyM') { toggleMute(); return; }
   if (state.screen === 'playing') {
     if (KEY_DIRS[ev.code]) { ev.preventDefault(); doMove(KEY_DIRS[ev.code]); }
-    else if (ev.code === 'KeyR') startCrossing(state.levelId);
+    else if (ev.code === 'KeyR') startCrossing(state.levelId, { restart: true });
     else if (ev.code === 'Escape') pauseGame();
   } else if (state.screen === 'paused' && ev.code === 'Escape') resumeGame();
   else if (state.screen === 'menu' && (ev.code === 'Enter' || ev.code === 'Space')) {
@@ -977,15 +1367,15 @@ $('btn-mute').addEventListener('click', () => { ensureAudio(); toggleMute(); });
 $('btn-mute-hud').addEventListener('click', () => { ensureAudio(); toggleMute(); });
 $('btn-pause').addEventListener('click', pauseGame);
 $('btn-resume').addEventListener('click', resumeGame);
-$('btn-restart-pause').addEventListener('click', () => startCrossing(state.levelId));
+$('btn-restart-pause').addEventListener('click', () => startCrossing(state.levelId, { restart: true }));
 $('btn-quit-pause').addEventListener('click', toMenu);
 $('btn-next').addEventListener('click', () => {
   if (state.levelId >= LEVELS.length) toMenu();
   else startCrossing(state.levelId + 1);
 });
-$('btn-replay').addEventListener('click', () => startCrossing(state.levelId));
+$('btn-replay').addEventListener('click', () => startCrossing(state.levelId, { restart: true }));
 $('btn-menu-complete').addEventListener('click', toMenu);
-$('btn-retry').addEventListener('click', () => startCrossing(state.levelId));
+$('btn-retry').addEventListener('click', () => startCrossing(state.levelId, { restart: true }));
 $('btn-menu-gameover').addEventListener('click', toMenu);
 $('chip-oil').addEventListener('click', () => {
   const run = state.run;
@@ -1090,8 +1480,19 @@ function animate(now) {
       while (dy < -Math.PI) dy += Math.PI * 2;
       ferry.rotation.y += dy * Math.min(1, dt * 7);
     }
+    // Wake trail while under way: periodic stern splash + ripple.
+    if (!tw.fast) {
+      tw.wakeAt -= dt;
+      if (tw.wakeAt <= 0) {
+        tw.wakeAt = 0.09;
+        const stern = sternWorld();
+        splash(stern.x, 0.04, stern.z, 4, 0.55);
+        if (Math.random() < 0.45) spawnRipple(stern.x, stern.z, { grow: 1.5, life: 0.7 });
+      }
+    }
     if (k >= 1) {
       splash(ferry.position.x, 0.05, ferry.position.z, 10, 0.8);
+      spawnRipple(ferry.position.x, ferry.position.z, { grow: 1.9, life: 0.8 });
       tw.idx++; tw.t = 0; tw.from = ferry.position.clone();
       if (tw.idx >= tw.points.length) {
         const done = tw.done;
@@ -1099,6 +1500,8 @@ function animate(now) {
         state.animating = false;
         ferry.position.y = 0.02;
         if (done) done();
+      } else if (tw.onSegment) {
+        tw.onSegment(tw.idx); // drift beat begins exactly here
       }
     }
   }
@@ -1107,23 +1510,54 @@ function animate(now) {
   if (!ferryTween) {
     ferry.position.y = 0.02 + Math.sin(elapsed * 1.6) * 0.03;
   }
-  ferry.rotation.z = Math.sin(elapsed * 1.3) * 0.022;
-  ferry.rotation.x = Math.sin(elapsed * 1.7 + 1) * 0.016;
-  const flicker = 0.92 + Math.sin(elapsed * 11) * 0.05 + Math.sin(elapsed * 23 + 2) * 0.04;
+  // Poler dip + hull lean from the last stroke (M3 pole bundle).
+  state.poleAnim = Math.max(0, state.poleAnim - dt * 2.6);
+  const dip = Math.sin((1 - state.poleAnim) * Math.PI) * (state.poleAnim > 0 ? 1 : 0);
+  if (polerGroup) {
+    polerGroup.position.y = 0.44 - dip * 0.07;
+    polerGroup.rotation.z = -dip * 0.16;
+  }
+  if (poleMesh) poleMesh.rotation.z = 0.42 + dip * 0.34;
+  if (polerArm) polerArm.rotation.z = 0.9 + dip * 0.3;
+  state.ferryLean = Math.max(0, state.ferryLean - dt * 0.16);
+  ferry.rotation.z = Math.sin(elapsed * 1.3) * 0.022 + state.ferryLean * Math.sin(elapsed * 9);
+  ferry.rotation.x = Math.sin(elapsed * 1.7 + 1) * 0.016 - dip * 0.03;
+  // Lantern states: oil dimming, low-oil sputter, refill flare,
+  // fail gutter (M3).
+  state.lanternFlare = Math.max(0, state.lanternFlare - dt * 1.5);
+  state.lanternGutter += (state.gutterTarget - state.lanternGutter) * Math.min(1, dt * 1.6);
+  let flicker = 0.92 + Math.sin(elapsed * 11) * 0.05 + Math.sin(elapsed * 23 + 2) * 0.04;
+  const oilLow = state.run && state.run.level.oil && state.run.oil <= 2 &&
+    state.screen === 'playing';
+  if (oilLow) {
+    // Sputter: the flame catches, drops, catches again.
+    flicker *= (Math.sin(elapsed * 31) > 0.55 ? 0.42 : 1) *
+      (0.78 + 0.22 * Math.sin(elapsed * 47));
+  }
+  const gutterMul = 1 - state.lanternGutter * 0.94;
+  let baseIntensity = 14;
+  let baseEmissive = 2.4;
   if (state.run && state.run.level.oil) {
     const frac = Math.max(0, state.run.oil / state.run.level.oil.cap);
-    ferryLanternLight.intensity = (4 + 12 * frac) * flicker;
-  } else {
-    ferryLanternLight.intensity = 14 * flicker;
+    baseIntensity = 4 + 12 * frac;
+    baseEmissive = 0.7 + 1.9 * frac;
+  }
+  ferryLanternLight.intensity =
+    (baseIntensity * flicker + state.lanternFlare * 20) * gutterMul;
+  ferryLanternGlass.material.emissiveIntensity =
+    (baseEmissive * flicker + state.lanternFlare * 2.2) * gutterMul;
+  if (ferryLanternLamp) {
+    ferryLanternLamp.scale.setScalar(1 + state.lanternFlare * 0.28);
   }
   chevrons.forEach((chev) => {
     const { base, dir, phase } = chev.userData;
     const flow = ((elapsed * 0.55 + phase * 0.37) % 1 - 0.5) * 0.55;
     const d = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] }[dir];
     chev.position.set(base.x + d[0] * flow, -0.07 + Math.sin(elapsed * 2 + phase) * 0.012, base.z + d[1] * flow);
-    const s = 1 - Math.abs(flow) * 0.35;
+    const s = (1 - Math.abs(flow) * 0.35) * (1 + state.chevronPulse * 0.3);
     chev.scale.set(s, 1, s);
   });
+  state.chevronPulse = Math.max(0, state.chevronPulse - dt * 2.4);
   waterTex.offset.x = (elapsed * 0.008) % 1;
   waterTex.offset.y = (elapsed * 0.003) % 1;
 
@@ -1138,6 +1572,35 @@ function animate(now) {
     if (wakePos[j * 3 + 1] < -0.1) wakeLife[j] = 0;
   }
   wakeGeo.attributes.position.needsUpdate = true;
+
+  // Amber sparks + ripple rings (pooled, M3).
+  for (let j = 0; j < SPARK_N; j++) {
+    if (sparkLife[j] <= 0) { sparkPos[j * 3 + 1] = -5; continue; }
+    sparkLife[j] -= dt;
+    sparkVel[j * 3 + 1] -= 2.1 * dt;
+    sparkPos[j * 3] += sparkVel[j * 3] * dt;
+    sparkPos[j * 3 + 1] += sparkVel[j * 3 + 1] * dt;
+    sparkPos[j * 3 + 2] += sparkVel[j * 3 + 2] * dt;
+    if (sparkPos[j * 3 + 1] < -0.1) sparkLife[j] = 0;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+  for (const r of ripples) {
+    if (r.life <= 0) { r.mesh.visible = false; continue; }
+    r.life -= dt;
+    const k = 1 - Math.max(0, r.life) / r.max;
+    r.mesh.scale.setScalar(0.35 + k * r.grow);
+    r.mesh.material.opacity = 0.75 * (1 - k);
+    r.mesh.visible = r.life > 0;
+  }
+
+  // HUD score counts toward its target.
+  if (state.displayedScore !== state.scoreTarget) {
+    const diff = state.scoreTarget - state.displayedScore;
+    const step = Math.sign(diff) * Math.max(1, Math.abs(diff) * dt * 5);
+    state.displayedScore = Math.abs(step) >= Math.abs(diff)
+      ? state.scoreTarget : state.displayedScore + step;
+    $('hud-score').textContent = Math.round(state.displayedScore) + ' pts';
+  }
 
   // Board offset eases between menu framing and play framing.
   if (boardGroup) {
@@ -1183,7 +1646,10 @@ window.__lanternferry = {
       screen: state.screen, overlay: state.overlay, levelId: state.levelId,
       unlocked: state.unlocked, animating: state.animating,
       feedback: { ...state.feedback },
-      audio: { started: !!audioCtx, muted: state.muted, music: state.settings.music },
+      audio: {
+        started: !!audioCtx, muted: state.muted, music: state.settings.music,
+        ...musicState(), // layer 0-3, delivered, total, tension
+      },
       settings: { ...state.settings },
       run: run ? {
         turn: run.turn, phase: run.phase, failReason: run.failReason,
@@ -1203,7 +1669,7 @@ window.__lanternferry = {
   },
   move(action) { return doMove(action); },
   start(id) { startCrossing(id); },
-  restart() { startCrossing(state.levelId); },
+  restart() { startCrossing(state.levelId, { restart: true }); },
   menu() { toMenu(); },
   solveCurrent() {
     return state.run ? solve(state.run.level) : null;

@@ -10,6 +10,7 @@ last light runs out.
 ![Menu over the live dusk river](docs/screenshots/menu-1280x720.png)
 ![Crossing 1 — First Light](docs/screenshots/gameplay-1280x720.png)
 ![Crossing 2 — riding the current](docs/screenshots/crossing2-current-1280x720.png)
+![The current carries the ferry — drift beat](docs/screenshots/motion-b-drift-1280x720.png)
 ![Crossing 7 — tea crates aboard](docs/screenshots/crossing7-cargo-1280x720.png)
 ![Crossing 12 — The Whole River](docs/screenshots/crossing12-whole-river-1280x720.png)
 
@@ -33,7 +34,7 @@ last light runs out.
   Par is the ferryman's best route, certified by an exact solver;
   match it for rank S.
 
-## Crossings (v0.2.0 — M2 level craft)
+## Crossings (v0.3.0 — M3 feel & juice)
 
 | # | Crossing | Identity | Par | Budget |
 |---|----------|----------|-----|--------|
@@ -51,7 +52,7 @@ last light runs out.
 | 12 | The Whole River | every system at once, two crates | 23 | 26 |
 
 Pars are solver-certified and strictly increase from Crossing 3 on.
-Cargo is light in v0.2.0 (the heavy-hull rules — a laden ferry drifts
+Cargo is light in v0.3.0 (the heavy-hull rules — a laden ferry drifts
 further and cannot cross shallows — are simulated and unit-tested,
 and land as a depth system in a later milestone).
 
@@ -66,6 +67,11 @@ and land as a depth system in a later milestone).
   randomness); an exact BFS solver certifies every par. Random,
   greedy and one-strategy bots fail every crossing; the solver clears
   each at par through the public pole inputs only.
+- Feel: every pole, drift, boarding, delivery, refusal, oil refill,
+  clear, fail and restart answers within a beat — poler dip, wake
+  ripples, lantern sparks/flare/sputter/gutter, named refusal pops,
+  manifest pulses, and generative river music that gains a layer
+  with each passenger ashore and tightens as light or oil runs low.
 - Palette: deep teal river, amber lantern light, plum dusk sky, cream
   canvas, weathered dock timber. The UI is the ferryman's dock-board —
   stitched manifest card, timber HUD plank, brass compass rose.

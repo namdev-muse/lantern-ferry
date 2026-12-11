@@ -1,4 +1,4 @@
-/* Lantern Ferry v0.2.0 — the ferryman's dock-board UI kit.
+/* Lantern Ferry v0.3.0 — the ferryman's dock-board UI kit.
    Deep teal river, amber lantern light, plum dusk, cream canvas,
    weathered dock timber. Nothing here is a stock panel: stitched
    canvas cards, timber planks, a brass compass rose. */
@@ -154,7 +154,12 @@ body.high-contrast .panel, body.high-contrast #manifest, body.high-contrast .hud
 .title-rule span:first-child, .title-rule span:last-child { flex: 1; height: 2px;
   background: linear-gradient(90deg, transparent, var(--timber)); }
 .title-rule span:last-child { background: linear-gradient(90deg, var(--timber), transparent); }
-.title-lantern { font-size: 1.2rem; text-shadow: 0 0 12px rgba(232,163,61,0.9); }
+/* CSS lantern ornament — no glyph dependency (the old star glyph was tofu
+   on some systems). A hanging-lantern silhouette in amber. */
+.title-lantern { flex: none; width: 0.85rem; height: 1.15rem;
+  background: radial-gradient(ellipse at 50% 58%, var(--amber-bright), var(--amber) 62%, #b97a26);
+  clip-path: polygon(38% 0, 62% 0, 62% 10%, 88% 30%, 76% 88%, 58% 100%, 42% 100%, 24% 88%, 12% 30%, 38% 10%);
+  filter: drop-shadow(0 0 7px rgba(232,163,61,0.85)); }
 h1 { font-family: var(--serif); font-size: clamp(2.6rem, 7vw, 3.9rem); line-height: 1.02;
   letter-spacing: 0.14em; color: var(--teal-deep);
   text-shadow: 0 2px 0 rgba(232,163,61,0.55), 0 5px 18px rgba(58,36,64,0.35); margin: 0.35rem 0 0.1rem; }
@@ -223,3 +228,64 @@ h2 { font-family: var(--serif); font-variant: small-caps; letter-spacing: 0.12em
 @media (max-aspect-ratio: 3/4) {
   #manifest { bottom: auto; top: 4.2rem; }
 }
+
+/* ---------- M3 feel & juice ---------- */
+/* Fail gutter: the dusk closes in around a dead lantern. */
+.vignette { transition: background 0.9s ease; }
+body.guttered .vignette {
+  background: radial-gradient(ellipse at 50% 42%, rgba(10,4,18,0.35) 30%, rgba(8,3,16,0.88) 100%); }
+
+/* HUD pulses: light ticks down, score lands. */
+@keyframes hud-pulse { 0% { transform: scale(1); } 35% { transform: scale(1.22);
+  text-shadow: 0 0 20px rgba(255,199,102,0.95); } 100% { transform: scale(1); } }
+#hud-light.pulse, #hud-score.pulse { animation: hud-pulse 0.45s ease; display: inline-block; }
+#hud-light.low { animation: light-low-pulse 1.1s ease-in-out infinite; }
+@keyframes light-low-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* Oil line: low state sputters rust, refill flares amber. */
+.oil-line.oil-low { color: var(--rust); font-weight: 700;
+  animation: light-low-pulse 1.1s ease-in-out infinite; }
+.oil-line.oil-low .oil-pips { color: var(--rust); }
+@keyframes refill-flare { 0% { background: rgba(232,163,61,0.0); }
+  30% { background: rgba(232,163,61,0.55); box-shadow: 0 0 16px rgba(232,163,61,0.8); }
+  100% { background: rgba(232,163,61,0.0); } }
+.oil-line.refill-pulse { animation: refill-flare 0.75s ease; border-radius: 4px; }
+
+/* Manifest: patience urgent + status-change highlight + arrival pulse. */
+.manifest-row.urgent .where { color: var(--rust); font-weight: 700; font-style: normal; }
+.manifest-row.urgent .cloak-dot { animation: light-low-pulse 0.9s ease-in-out infinite;
+  box-shadow: 0 0 0 3px rgba(200,84,60,0.45); }
+@keyframes row-changed { 0% { background: rgba(232,163,61,0.5); }
+  100% { background: transparent; } }
+.manifest-row.changed { animation: row-changed 1.1s ease; border-radius: 4px; }
+.manifest-row.row-pulse { animation: row-changed 0.75s ease; border-radius: 4px; }
+
+/* Compass pressed / denied highlight for every input path. Position
+   transforms differ per button, so the highlight is glow + colour;
+   the denied shake rides margin, never transform. */
+.compass-btn.pressed { background: radial-gradient(circle, var(--amber-bright), var(--amber) 72%);
+  color: var(--ink); border-color: var(--amber-bright);
+  box-shadow: 0 0 22px rgba(255,199,102,0.95), inset 0 0 10px rgba(255,246,224,0.7);
+  animation: compass-pressed-fade 2.4s ease forwards; }
+@keyframes compass-pressed-fade { 0%, 30% { filter: brightness(1.25); }
+  100% { filter: brightness(1); } }
+.compass-btn.denied-press { background: linear-gradient(180deg, #d96a4e, var(--rust));
+  color: #fff2e6; border-color: #8c3220;
+  box-shadow: 0 0 18px rgba(200,84,60,0.9);
+  animation: compass-denied-shake 0.32s ease, compass-pressed-fade 2.4s ease forwards; }
+@keyframes compass-denied-shake { 0%, 100% { margin-left: 0; }
+  25% { margin-left: -4px; } 75% { margin-left: 4px; } }
+
+/* Pop tiers: denied rust, drift teal-pale, cargo cream, wait quiet. */
+.pop-denied { color: #ff9a7a; text-shadow: 0 0 12px rgba(200,84,60,0.9), 0 2px 6px rgba(0,0,0,0.85);
+  font-size: 1.1rem; letter-spacing: 0.06em; }
+.pop-drift { color: #bfe3e8; text-shadow: 0 0 12px rgba(77,154,164,0.9), 0 2px 6px rgba(0,0,0,0.85);
+  font-style: italic; font-size: 1.05rem; }
+.pop-cargo { color: var(--cream); }
+.pop-quiet { color: var(--cream-dim); font-size: 0.95rem; font-style: italic; opacity: 0.9; }
+
+/* Rank badge celebration pop on the complete panel. */
+@keyframes badge-pop { 0% { transform: scale(0.4) rotate(-10deg); opacity: 0; }
+  55% { transform: scale(1.22) rotate(4deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; } }
+.rank-badge.badge-pop { animation: badge-pop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1); }

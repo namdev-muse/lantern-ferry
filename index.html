@@ -6,7 +6,7 @@
 <title>Lantern Ferry — a dusk river-ferry puzzle</title>
 <meta name="description" content="Lantern Ferry: a 3D river-ferry puzzle. Pole the lantern ferry across the dusk river, ride the current, mind the oil, and land every passenger before the last light.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.2.0">
+<link rel="stylesheet" href="style.css?v=0.3.0">
 <script type="importmap">
 {
   "imports": {
@@ -65,7 +65,7 @@
 <!-- Main menu over the live dusk river -->
 <div id="screen-menu" class="overlay open">
   <div class="panel panel-menu">
-    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern">✦</span><span></span></p>
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern" aria-hidden="true"></span><span></span></p>
     <h1>LANTERN<br>FERRY</h1>
     <p class="title-sub">— pole · drift · land them before dark —</p>
     <p class="menu-blurb">The last ferry of the evening. Pole one cell at a
@@ -122,7 +122,7 @@
 
 <div id="screen-complete" class="overlay">
   <div class="panel">
-    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern">✦</span><span></span></p>
+    <p class="title-rule" aria-hidden="true"><span></span><span class="title-lantern" aria-hidden="true"></span><span></span></p>
     <h2 id="complete-title">Everyone ashore</h2>
     <p id="complete-rank" class="rank-badge">S</p>
     <p id="complete-line" class="panel-blurb"></p>
@@ -143,6 +143,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.2.0"></script>
+<script type="module" src="game.js?v=0.3.0"></script>
 </body>
 </html>
