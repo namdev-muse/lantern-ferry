@@ -1,5 +1,31 @@
 # Lantern Ferry — devlog
 
+## v0.2.0 — M2 level craft (2026-12-11)
+
+- 12 hand-crafted crossings, each with its own layout, current
+  topology, oil profile and passenger order. Solver-certified pars
+  8 / 10 / 11 / 12 / 13 / 16 / 17 / 18 / 19 / 20 / 22 / 23 — strictly
+  increasing from Crossing 3 on; budgets sit at par + 3 (par + 2 on
+  the teaching crossing).
+- Seeds of the depth systems, playable now: light cargo crates
+  (tea, lamp oil, letter satchel — rendered on their docks, aboard
+  on the foredeck, and landed at their landing; listed on the
+  manifest), shallows on the late crossings, patience deadlines
+  that bite a dawdling ferryman, and a bench of two against three
+  fares (land someone on the far shore before you can take the
+  next fare). Heavy-hull cargo rules stay locked for M4.
+- Crossing 10 is a real choice: either oil can alone feeds the
+  crossing (asserted in smoke) — the south road is par, the north
+  road rides the current at par + 1.
+- Bot gates on all 12: random 0/500 wins per crossing, greedy
+  current/oil-blind fails everywhere, one-strategy bots fail
+  everywhere, solver clears each at par through the public poles.
+- Solver: BFS now prunes dominated states (first arrival at a state
+  has the most light and patience left), so certifying Crossing 12
+  takes ~0.25 s instead of seconds — pars unchanged.
+- Menu crossing cards are a 4×3 dock-board grid; wide crossings
+  pull the camera back so both docks clear the manifest and compass.
+
 ## v0.1.0 — M1 core (2026-12-11)
 
 Game #39, chained from the Hearthloom finale: the first 3D game of
