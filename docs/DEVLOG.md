@@ -1,5 +1,16 @@
 # Lantern Ferry — devlog
 
+## v1.0.0 — release (2026-12-12)
+
+- Release-only bump from the playtested v0.5.0 build: no gameplay,
+  feel or UI code changes. Twelve crossings, solver-certified pars
+  8–24, oil / passengers+patience / cargo-weight depth systems
+  proven load-bearing by ablation bots, PEAK visual scorecard
+  avg 2.5 with no category below 2 (hero/world/lighting/UI 3).
+- Final verification: smoke, bot, headless render check, tail
+  check and screenshots re-run for v1.0.0; live site fetch- and
+  playthrough-verified before the v1.0.0 tag.
+
 ## v0.5.0 — M5 graphics & menu max-out (2026-12-12)
 
 - Layered backdrop: plum ridges pushed back, a far-bank village
