@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — tail check: deep links, portrait fit and
+// Lantern Ferry v0.4.0 — tail check: deep links, portrait fit and
 // HUD overflow at the size-sweep viewports, split out from
 // render-check so it runs on its own.
 // Run: node tests/tail-check.js

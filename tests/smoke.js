@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — smoke tests for the pure sim (physics.js).
+// Lantern Ferry v0.4.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, DIRS, ACTIONS, LEVELS, levelById, createRun, startRun, act,
@@ -14,7 +14,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Lantern Ferry ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0', VERSION);
+check('version is 0.4.0', VERSION === '0.4.0', VERSION);
 check('12 crossings defined (M2)', LEVELS.length === 12);
 check('four compass poles plus wait', ACTIONS.join(',') === 'N,E,S,W,wait');
 check('north is up the grid, east is across', DIRS.N.dy === -1 && DIRS.E.dx === 1);
@@ -56,24 +56,34 @@ check('pars strictly increase from C3 on (difficulty curve)',
   pars.length === 12 && pars.slice(2).every((p, i, a) => i === 0 || p > a[i - 1]),
   pars.join(','));
 check('every crossing has a distinct name', new Set(LEVELS.map((l) => l.name)).size === 12);
-// M2 seeds: light cargo (weight 1, so the heavy-hull rules stay locked
-// for M4), shallows and patience deadlines appear in the late crossings.
-check('cargo seeds are light (weight 1) and land on open cells',
-  LEVELS.every((l) => (l.cargo || []).every((c) => c.weight === 1 &&
+// M4 depth unlock: C7 teaches light cargo; C10–C12 carry heavy cargo
+// (weight 2) so the laden-hull rules (extra drift, no shallows) bite.
+check('cargo lands on open cells, weights 1–2',
+  LEVELS.every((l) => (l.cargo || []).every((c) => c.weight >= 1 && c.weight <= 2 &&
     !isShoal(l, c.at.x, c.at.y) && !isBank(l, c.at.x, c.at.y) &&
     !isShoal(l, c.to.x, c.to.y) && !isBank(l, c.to.x, c.to.y))));
+check('C7 cargo is light, C10/C11/C12 cargo is heavy (M4 unlock)',
+  LEVELS[6].cargo[0].weight === 1 && LEVELS[9].cargo[0].weight === 2 &&
+  LEVELS[10].cargo[0].weight === 2 && LEVELS[11].cargo[0].weight === 2 &&
+  LEVELS[11].cargo[1].weight === 1);
 check('cargo appears from C7, two crates on C12',
   LEVELS[6].cargo.length === 1 && LEVELS[11].cargo.length === 2);
 check('shallows seed the late crossings',
   LEVELS.slice(3).filter((l) => l.shallows.length > 0).length >= 6);
 check('patience deadlines seed the late crossings',
   LEVELS.slice(3).filter((l) => l.passengers.some((p) => p.patience != null)).length >= 4);
-check('C10 either oil can alone feeds the crossing',
+check('C10 either oil can alone feeds the crossing (choice detours)',
   [0, 1].every((i) => {
     const v = { ...LEVELS[9], cans: LEVELS[9].cans.filter((_, j) => j === i) };
     const s = solve(v);
     return s !== null && s.length <= LEVELS[9].budget;
   }));
+check('C10 the two can roads differ (north par, south longer)',
+  (() => {
+    const north = solve({ ...LEVELS[9], cans: [LEVELS[9].cans[0]] });
+    const south = solve({ ...LEVELS[9], cans: [LEVELS[9].cans[1]] });
+    return north.length === LEVELS[9].par && south.length > north.length;
+  })());
 
 // --- teaching shape ----------------------------------------------------------
 check('C1 has no current and no oil economy (teach the pole)',

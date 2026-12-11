@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — bot gates. The anti-slop contract:
+// Lantern Ferry v0.4.0 — bot gates. The anti-slop contract:
 //   - a no-input bot fails every crossing (nothing is delivered);
 //   - a random-pole bot cannot flail into a win;
 //   - a greedy current/oil-blind bot (pole toward the nearest goal by
@@ -9,7 +9,7 @@
 //   - the solver bot clears every crossing in exactly par turns,
 //     replaying only the public pole inputs.
 // Run: node tests/bot.js
-import { VERSION, DIRS, ACTIONS, LEVELS, startRun, act, solve, mulberry32 } from '../physics.js';
+import { VERSION, DIRS, ACTIONS, LEVELS, startRun, createRun, act, solve, mulberry32 } from '../physics.js';
 
 let passed = 0;
 let failed = 0;
@@ -81,6 +81,38 @@ for (const strategy of ['E', 'N', 'S', 'W', 'wait']) {
     const tutorialStraight = false;
     check(`C${level.id}: always-${strategy} bot ${tutorialStraight ? 'clears only the tutorial' : 'fails'}`,
       tutorialStraight ? run.phase === 'won' : run.phase !== 'won', run.phase);
+  }
+}
+
+// M4 ablation bots: a solver that is blind to one depth system plans
+// its best route in the blind model, then poles that route in the
+// real river. If the system is load-bearing, the blind route fails.
+//   current-blind must fail the late eddy crossings (C9–C12);
+//   oil-blind must fail C10 (either-can choice — blind route gutters);
+//   cargo-blind must fail C10/C11 (heavy hull, shallows, extra drift).
+function blindRun(level, mutate) {
+  const blind = JSON.parse(JSON.stringify(level));
+  mutate(blind);
+  const route = solve(blind);
+  const run = createRun(JSON.parse(JSON.stringify(level)));
+  if (!route) return { route: null, run };
+  for (const a of route) act(run, a);
+  return { route, run };
+}
+{
+  const cases = [
+    ['current-blind', (l) => { l.current = []; }, [9, 10, 11, 12]],
+    ['oil-blind', (l) => { l.oil = null; l.cans = []; }, [10]],
+    ['cargo-blind', (l) => { l.cargo.forEach((c) => { c.weight = 0; }); }, [10, 11]],
+  ];
+  for (const [name, mutate, ids] of cases) {
+    for (const id of ids) {
+      const level = LEVELS[id - 1];
+      const { route, run } = blindRun(level, mutate);
+      check(`C${id}: ${name} bot FAILS (system is load-bearing)`,
+        run.phase !== 'won',
+        `blindRoute=${route ? route.length : 'none'} phase=${run.phase} turn=${run.turn} reason=${run.failReason}`);
+    }
   }
 }
 

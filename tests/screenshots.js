@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — capture the README / scorecard evidence set
+// Lantern Ferry v0.4.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, C2 current,
 // C3 oil, complete, game-over, and a pole motion sequence.
 // Run: node tests/screenshots.js
@@ -62,6 +62,13 @@ async function snap(game, name) {
     });
     await page.waitForTimeout(2000);
     await snap(game, 'crossing7-cargo-1280x720.png');
+    await game.goto('?crossing=11&unlock=1');
+    await page.evaluate(() => {
+      const h = window.__lanternferry;
+      ['E', 'E', 'S', 'S', 'N', 'N'].forEach((a) => h.move(a)); // heavy lamp oil aboard
+    });
+    await page.waitForTimeout(1800);
+    await snap(game, 'crossing11-heavy-1280x720.png');
     await game.goto('?crossing=12&unlock=1');
     await page.evaluate(() => {
       const h = window.__lanternferry;

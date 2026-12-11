@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — headless browser render check.
+// Lantern Ferry v0.4.0 — headless browser render check.
 // Asserts by hook and by eye:
 //   - menu over the LIVE demo ferry (solver route poles itself), styled
 //     title, one primary action, 12 crossing cards, no engine/version text
@@ -8,8 +8,10 @@
 //   - a real-click playthrough (compass buttons only) clears C1 at par,
 //     complete screen shows rank S, best saved, C2 unlocks
 //   - C2 current drift moves the ferry downstream after a pole
-//   - C3 oil burns per pole and the can refills; cargo chip is a locked
-//     "?" slot that explains itself
+//   - C3 oil burns per pole and the can refills; cargo chip names the
+//     empty manifest on a freight-free crossing
+//   - M4 depth: C11 heavy lamp oil loads, load line + chip read
+//     "laden/heavy", manifest names the heft; C10 either-can roads
 //   - pause/resume, restart, game-over by wasting the budget
 //   - M3 feel: pole/wait/restart/drift/boarded/oil/delivered feedback
 //     counters, compass pressed highlight on key input, music layer
@@ -35,7 +37,7 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen with live demo', inf.screen === 'menu' && inf.demo !== null, JSON.stringify(inf.demo));
-  check('version is 0.3.0', await page.evaluate(() => window.__lanternferry.version) === '0.3.0');
+  check('version is 0.4.0', await page.evaluate(() => window.__lanternferry.version) === '0.4.0');
   const menuText = await page.evaluate(() => document.getElementById('screen-menu').innerText);
   check('menu title is LANTERN FERRY', /LANTERN/.test(menuText) && /FERRY/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.2\.0/i.test(menuText));
@@ -256,6 +258,34 @@ try {
     inf.run.cargo[0].status === 'aboard' && inf.feedback['cargo-loaded'] >= 1,
     JSON.stringify(inf.run.cargo));
   await game.shot(path.join(SHOTS, 'crossing7-cargo-1280x720.png'));
+
+  // Deep link to C11: heavy lamp oil — the M4 laden-hull readout.
+  await game.goto('?crossing=11&unlock=1');
+  inf = await info();
+  check('manifest names the lamp oil heavy',
+    (await page.locator('#manifest-rows').innerText()).includes('Lamp oil · heavy'));
+  await page.evaluate(() => {
+    const h = window.__lanternferry;
+    ['E', 'E', 'S', 'S'].forEach((a) => h.move(a)); // load the lamp oil
+  });
+  await page.waitForTimeout(1500); await waitIdle();
+  inf = await info();
+  check('heavy cargo aboard reads laden on load line + chip',
+    inf.run.cargoWeight === 2 &&
+    (await page.locator('#load-line').innerText()).includes('laden hull') &&
+    (await page.locator('#chip-cargo').innerText()).includes('heavy'),
+    JSON.stringify(inf.run));
+  await game.shot(path.join(SHOTS, 'crossing11-heavy-1280x720.png'));
+  // Poling north into the shallow channel is refused by name, free.
+  await page.evaluate(() => {
+    const h = window.__lanternferry;
+    ['N', 'N', 'N', 'N'].forEach((a) => h.move(a)); // up to (2,2), then shallows (2,1) refuse
+  });
+  await page.waitForTimeout(1300); await waitIdle();
+  inf = await info();
+  check('laden hull refused by the shallows, named and free',
+    inf.run.deniedReason === 'shallows' && inf.run.turn === 7,
+    JSON.stringify(inf.run));
 
   // Deep link to C12: the whole river loads (3 fares, 2 crates).
   await game.goto('?crossing=12&unlock=1');
