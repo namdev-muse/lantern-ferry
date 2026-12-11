@@ -1,4 +1,4 @@
-// Lantern Ferry v0.2.0 — headless browser render check.
+// Lantern Ferry v0.3.0 — headless browser render check.
 // Asserts by hook and by eye:
 //   - menu over the LIVE demo ferry (solver route poles itself), styled
 //     title, one primary action, 12 crossing cards, no engine/version text
@@ -11,6 +11,11 @@
 //   - C3 oil burns per pole and the can refills; cargo chip is a locked
 //     "?" slot that explains itself
 //   - pause/resume, restart, game-over by wasting the budget
+//   - M3 feel: pole/wait/restart/drift/boarded/oil/delivered feedback
+//     counters, compass pressed highlight on key input, music layer
+//     rises with passengers ashore, oil-low + patience-urgent HUD
+//     states, hint refreshes after boarding, final-crossing complete
+//     panel has no duplicate "Back to the dock"
 //   - accessibility toggles apply and persist
 //   - zero console errors and zero page errors
 // Run: node tests/render-check.js
@@ -30,11 +35,13 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen with live demo', inf.screen === 'menu' && inf.demo !== null, JSON.stringify(inf.demo));
-  check('version is 0.2.0', await page.evaluate(() => window.__lanternferry.version) === '0.2.0');
+  check('version is 0.3.0', await page.evaluate(() => window.__lanternferry.version) === '0.3.0');
   const menuText = await page.evaluate(() => document.getElementById('screen-menu').innerText);
   check('menu title is LANTERN FERRY', /LANTERN/.test(menuText) && /FERRY/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.2\.0/i.test(menuText));
   check('12 crossing cards', await page.locator('.crossing-card').count() === 12);
+  check('title ornament is a CSS lantern, not a glyph',
+    await page.evaluate(() => document.querySelector('#screen-menu .title-lantern').textContent === ''));
   check('primary action is Take the pole',
     (await page.locator('#btn-play').innerText()).includes('Take the pole'));
   await page.waitForTimeout(1600);
@@ -71,10 +78,14 @@ try {
     await page.locator('#compass:not(.hidden)').count() === 1);
   check('manifest names Mira aboard',
     (await page.locator('#manifest-rows').innerText()).includes('Mira'));
+  check('music layer 0 before anyone is ashore', inf.audio.layer === 0, JSON.stringify(inf.audio));
+  const initialHint = await page.locator('#hint').innerText();
   await game.shot(path.join(SHOTS, 'gameplay-1280x720.png'));
 
   // Named denial: pole west into the bank.
   await page.click('.compass-btn[data-dir="W"]');
+  check('denied compass button lights rust',
+    await page.evaluate(() => document.querySelector('.compass-btn[data-dir="W"]').classList.contains('denied-press')));
   await page.waitForTimeout(450);
   inf = await info();
   const toastText = await page.locator('#toast-text').innerText();
@@ -85,9 +96,15 @@ try {
   // Solver route for C1 via compass clicks: E N E E S S E E (par 8).
   // First E, then a shoal denial (E into the shoal wall), then the rest.
   await page.click('.compass-btn[data-dir="E"]');
+  check('compass button shows pressed highlight',
+    await page.evaluate(() => document.querySelector('.compass-btn[data-dir="E"]').classList.contains('pressed')));
   await page.waitForTimeout(600); await waitIdle();
   inf = await info();
   check('compass click poles the ferry east', inf.run.turn === 1 && inf.run.x === 1);
+  check('pole feedback bundle fired', inf.feedback.pole >= 1, JSON.stringify(inf.feedback));
+  check('hint refreshes once under way (no stale teaching line)',
+    (await page.locator('#hint').innerText()) !== initialHint,
+    await page.locator('#hint').innerText());
   await page.click('.compass-btn[data-dir="E"]');
   await page.waitForTimeout(450); await waitIdle();
   inf = await info();
@@ -111,6 +128,12 @@ try {
     inf.feedback.moved >= 8 && inf.feedback['denied:bank'] >= 1 &&
     inf.feedback['denied:shoal'] >= 1 && inf.feedback.win >= 1,
     JSON.stringify(inf.feedback));
+  check('delivered bundle fired on arrival', inf.feedback.delivered >= 1,
+    JSON.stringify(inf.feedback));
+  check('music lifts to layer 3 with everyone ashore',
+    inf.audio.layer === 3 && inf.audio.delivered === 1, JSON.stringify(inf.audio));
+  check('non-final complete panel keeps its dock button',
+    await page.evaluate(() => !document.getElementById('btn-menu-complete').classList.contains('hidden')));
   await game.shot(path.join(SHOTS, 'complete-1280x720.png'));
 
   // Next crossing: current drift.
@@ -118,14 +141,24 @@ try {
   await page.waitForTimeout(600);
   inf = await info();
   check('next crossing is C2 The Drift', inf.levelId === 2 && inf.screen === 'playing');
+  let keyHighlightChecked = false;
   for (const dir of ['E', 'E', 'E']) { // into the current column, drift south
     await page.keyboard.press(dir === 'E' ? 'ArrowRight' : dir);
+    if (!keyHighlightChecked) {
+      keyHighlightChecked = true;
+      check('keyboard pole lights the compass rose too',
+        await page.evaluate(() => document.querySelector('.compass-btn[data-dir="E"]').classList.contains('pressed')));
+    }
     await page.waitForTimeout(650); await waitIdle();
   }
   inf = await info();
   check('current drifts the ferry south after poling in',
     inf.run.x === 3 && inf.run.y === 3 && inf.feedback.drifted >= 1,
     JSON.stringify(inf.run));
+  check('drift bundle fired and named the carry',
+    inf.feedback.drift >= 1 &&
+    /current carries you south/i.test(await page.locator('#toast-text').innerText()),
+    JSON.stringify(inf.feedback));
   await game.shot(path.join(SHOTS, 'crossing2-1280x720.png'));
 
   // Pause / resume / restart.
@@ -140,6 +173,15 @@ try {
   await page.waitForTimeout(500);
   inf = await info();
   check('R restarts the crossing', inf.run.turn === 0 && inf.run.x === 0 && inf.run.y === 2);
+  check('restart bundle fired and named the relight',
+    inf.feedback.restart >= 1 &&
+    /lantern relit/i.test(await page.locator('#toast-text').innerText()),
+    JSON.stringify(inf.feedback));
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(500); await waitIdle();
+  inf = await info();
+  check('waited bundle fired on Space', inf.feedback.waited >= 1 && inf.run.turn === 1,
+    JSON.stringify(inf.feedback));
 
   // Cargo chip on a freight-free crossing names itself.
   await page.click('#chip-cargo');
@@ -167,12 +209,33 @@ try {
   check('deep link starts C3 with five oil', inf.levelId === 3 && inf.run.oil === 5);
   await page.evaluate(() => {
     const h = window.__lanternferry;
-    ['N', 'E', 'N', 'E'].forEach((a) => h.move(a));
+    ['N', 'E', 'N'].forEach((a) => h.move(a));
   });
-  await page.waitForTimeout(1500); await waitIdle();
+  await page.waitForTimeout(1200); await waitIdle();
+  inf = await info();
+  check('oil line shows its low state at two poles',
+    inf.run.oil === 2 &&
+    await page.evaluate(() => document.getElementById('oil-line').classList.contains('oil-low')),
+    JSON.stringify(inf.run));
+  await page.evaluate(() => window.__lanternferry.move('E'));
+  await page.waitForTimeout(1200); await waitIdle();
   inf = await info();
   check('oil can refills and Wren boards',
     inf.run.oil === 8 && inf.run.aboard === 2, JSON.stringify(inf.run));
+  check('boarded + oil-refill bundles fired on arrival',
+    inf.feedback.boarded >= 1 && inf.feedback['oil-refilled'] >= 1,
+    JSON.stringify(inf.feedback));
+  // Burn turns until Wren's patience runs urgent (13 - 10 = 3 left).
+  await page.evaluate(() => {
+    const h = window.__lanternferry;
+    for (let i = 0; i < 6; i++) h.move('wait');
+  });
+  await page.waitForTimeout(700); await waitIdle();
+  inf = await info();
+  check('manifest row turns urgent as patience runs short',
+    inf.run.turn === 10 &&
+    await page.evaluate(() => !!document.querySelector('.manifest-row.urgent')),
+    JSON.stringify(inf.run));
   await game.shot(path.join(SHOTS, 'crossing3-1280x720.png'));
 
   // Deep link to C7: cargo crates on the manifest, loaded by passing.
@@ -201,6 +264,23 @@ try {
     inf.levelId === 12 && inf.run.passengers.length === 3 && inf.run.cargo.length === 2,
     JSON.stringify(inf.run));
   await game.shot(path.join(SHOTS, 'crossing12-1280x720.png'));
+  await page.evaluate(() => {
+    const h = window.__lanternferry;
+    h.solveCurrent().forEach((a) => h.move(a));
+  });
+  await page.waitForFunction(
+    () => window.__lanternferry.info().screen === 'complete', null, { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  inf = await info();
+  check('final crossing clears via solver route',
+    inf.screen === 'complete' && inf.run.phase === 'won' && inf.feedback.win >= 1,
+    JSON.stringify(inf.run));
+  check('final complete panel hides the duplicate dock button',
+    await page.evaluate(() => document.getElementById('btn-menu-complete').classList.contains('hidden')) &&
+    (await page.locator('#btn-next').innerText()).includes('Back to the dock'));
+  check('music layer 3 on the whole river ashore', inf.audio.layer === 3,
+    JSON.stringify(inf.audio));
+  await game.shot(path.join(SHOTS, 'complete-final-1280x720.png'));
 
   check('zero console/page errors', errors.length === 0, errors.join(' | '));
 } finally {

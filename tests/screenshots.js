@@ -1,4 +1,4 @@
-// Lantern Ferry v0.2.0 — capture the README / scorecard evidence set
+// Lantern Ferry v0.3.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, C2 current,
 // C3 oil, complete, game-over, and a pole motion sequence.
 // Run: node tests/screenshots.js
@@ -38,9 +38,15 @@ async function snap(game, name) {
     await page.waitForTimeout(700);
     await page.evaluate(() => {
       const h = window.__lanternferry;
-      ['E', 'E', 'E'].forEach((a) => h.move(a));
+      ['E', 'E'].forEach((a) => h.move(a));
     });
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(900);
+    // Motion sequence b: the drift beat itself — chevron pulse, wake
+    // trail and ripple mid-carry (M3 evidence).
+    await page.evaluate(() => window.__lanternferry.move('E'));
+    await page.waitForTimeout(420);
+    await snap(game, 'motion-b-drift-1280x720.png');
+    await page.waitForTimeout(900);
     await snap(game, 'crossing2-current-1280x720.png');
     await game.goto('?crossing=3&unlock=1');
     await page.evaluate(() => {
