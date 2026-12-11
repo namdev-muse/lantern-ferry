@@ -1,4 +1,4 @@
-/* Lantern Ferry v0.3.0 — the ferryman's dock-board UI kit.
+/* Lantern Ferry v0.5.0 — the ferryman's dock-board UI kit.
    Deep teal river, amber lantern light, plum dusk, cream canvas,
    weathered dock timber. Nothing here is a stock panel: stitched
    canvas cards, timber planks, a brass compass rose. */
@@ -291,3 +291,72 @@ body.guttered .vignette {
   55% { transform: scale(1.22) rotate(4deg); opacity: 1; }
   100% { transform: scale(1) rotate(0); opacity: 1; } }
 .rank-badge.badge-pop { animation: badge-pop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1); }
+
+/* ---------- M5 PEAK pass: stitched canvas, brass, timber grain ---------- */
+/* Panels read as stitched ferryman's canvas over a timber frame. */
+.panel {
+  background:
+    repeating-linear-gradient(0deg, rgba(160,130,84,0.055) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(90deg, rgba(160,130,84,0.045) 0 2px, transparent 2px 5px),
+    linear-gradient(168deg, #f9f0d6, var(--cream) 55%, #e0c896);
+  outline: 2px dashed rgba(90,66,48,0.55);
+  outline-offset: -10px;
+}
+#manifest {
+  background:
+    repeating-linear-gradient(0deg, rgba(160,130,84,0.06) 0 2px, transparent 2px 5px),
+    linear-gradient(165deg, #f8eed2, var(--cream) 60%, #e4cf9f);
+  outline: 2px dashed rgba(90,66,48,0.45);
+  outline-offset: -7px;
+}
+/* HUD plank: sawn timber grain + brass rivets at the ends. */
+.hud-plank {
+  background:
+    radial-gradient(circle at 14px 50%, #ffc766 3px, #8a5a16 4px, transparent 5px),
+    radial-gradient(circle at calc(100% - 14px) 50%, #ffc766 3px, #8a5a16 4px, transparent 5px),
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.13) 0 2px, transparent 2px 130px),
+    repeating-linear-gradient(0deg, rgba(255,220,170,0.05) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #75563a, var(--timber) 55%, var(--timber-dark));
+  padding-left: 2rem; padding-right: 2rem;
+}
+/* Title: inked teal with a lantern-lit amber underlay. */
+h1 { color: #123f47; text-shadow: 0 2px 0 rgba(232,163,61,0.7), 0 6px 16px rgba(58,36,64,0.4); }
+/* Primary action carries a lit lantern at its left edge. */
+.btn-primary { position: relative; }
+.btn-primary::before {
+  content: ""; position: absolute; left: 1rem; top: 50%;
+  width: 0.62rem; height: 0.86rem; transform: translateY(-50%);
+  background: radial-gradient(ellipse at 50% 58%, #fff3d0, var(--amber-bright) 60%, #b97a26);
+  clip-path: polygon(38% 0, 62% 0, 62% 10%, 88% 30%, 76% 88%, 58% 100%, 42% 100%, 24% 88%, 12% 30%, 38% 10%);
+  filter: drop-shadow(0 0 6px rgba(255,199,102,0.95));
+}
+/* Crossing cards: a sliver of river along the top, lantern dot when lit. */
+.crossing-card { position: relative; overflow: hidden; }
+.crossing-card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 5px;
+  background: linear-gradient(90deg, var(--teal-deep), var(--teal-soft), var(--teal-deep));
+}
+.crossing-card:not(:disabled)::after {
+  content: ""; position: absolute; top: 9px; right: 7px;
+  width: 7px; height: 10px;
+  background: radial-gradient(ellipse at 50% 58%, var(--amber-bright), var(--amber) 70%);
+  clip-path: polygon(38% 0, 62% 0, 62% 10%, 88% 30%, 76% 88%, 58% 100%, 42% 100%, 24% 88%, 12% 30%, 38% 10%);
+  filter: drop-shadow(0 0 4px rgba(232,163,61,0.9));
+}
+/* Compass rose: engraved tick ring on the brass. */
+.compass-ring {
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255,199,102,0.5) 0deg 1.5deg, transparent 1.5deg 15deg),
+    radial-gradient(circle, rgba(20,80,90,0.9) 56%, rgba(13,46,51,0.96) 71%, transparent 72%);
+}
+/* Toast: plum lacquer with a stitched amber edge. */
+.toast { outline: 1.5px dashed rgba(232,163,61,0.6); outline-offset: -5px; }
+/* Keyboard focus is unmistakable, distinct from hover. */
+.btn:focus-visible, .chip:focus-visible, .crossing-card:focus-visible,
+.icon-btn:focus-visible, .compass-btn:focus-visible {
+  outline: 3px solid var(--amber-bright); outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay.open .panel, .rank-badge.badge-pop, .pop { animation: none; }
+  .toast, .overlay, .btn, .chip { transition: none; }
+}

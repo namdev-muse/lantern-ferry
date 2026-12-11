@@ -1,4 +1,4 @@
-// Lantern Ferry v0.4.0 — 3D river-ferry puzzle (Three.js 0.160.0,
+// Lantern Ferry v0.5.0 — 3D river-ferry puzzle (Three.js 0.160.0,
 // pinned CDN import map, no build step). The sim lives in physics.js
 // (pure, deterministic); this file is scene, UI, juice and sound.
 // One verb: pole the ferry one cell. Discrete taps only. No oracle:
@@ -39,7 +39,7 @@ const state = {
     store.get('settings', {})),
   feedback: {},   // audit counters per event type
   trauma: 0,
-  boardOffsetX: 3.3, // menu framing: river sits right of the panel
+  boardOffsetX: 4.4, // menu framing: river sits right of the panel
   // M3 feel state (visual only, never sim): lantern flare/gutter,
   // poler dip, ferry lean, chevron pulse, HUD score counting.
   lanternFlare: 0, lanternGutter: 0, gutterTarget: 0,
@@ -170,16 +170,16 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.35;
+renderer.toneMappingExposure = 1.5;
 wrap.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x4a2c50, 30, 68);
+scene.fog = new THREE.Fog(0x54304e, 34, 86);
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
 const camBase = new THREE.Vector3(0, 11.5, 11);
 camera.position.copy(camBase);
 
-const hemi = new THREE.HemisphereLight(0xb08ec8, 0x1a4a52, 1.35);
+const hemi = new THREE.HemisphereLight(0xc4a4d8, 0x1e565e, 1.55);
 scene.add(hemi);
 const duskSun = new THREE.DirectionalLight(0xffb36b, 2.1);
 duskSun.position.set(-9, 10, -6);
@@ -234,16 +234,88 @@ const waterTex = canvasTexture(256, (g, s) => {
   }
 });
 waterTex.repeat.set(9, 9);
+// M5: per-cell river texture — ripple strokes + depth mottling, so the
+// board reads as water, not a checkerboard. Tint varies per cell.
+const tileTex = canvasTexture(256, (g, s) => {
+  const grad = g.createLinearGradient(0, 0, s, s);
+  grad.addColorStop(0, '#1d6a76'); grad.addColorStop(0.55, '#175a68');
+  grad.addColorStop(1, '#124e5e');
+  g.fillStyle = grad; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 26; i++) { // deep mottling
+    g.fillStyle = `rgba(${8 + Math.random() * 20},${52 + Math.random() * 30},${64 + Math.random() * 26},0.20)`;
+    g.beginPath();
+    g.ellipse(Math.random() * s, Math.random() * s, 22 + Math.random() * 52, 9 + Math.random() * 18, Math.random() * 0.6 - 0.3, 0, 7);
+    g.fill();
+  }
+  for (let i = 0; i < 90; i++) { // ripple strokes catching dusk
+    const warm = Math.random() < 0.22;
+    g.strokeStyle = warm
+      ? `rgba(255,${170 + Math.random() * 50},110,${0.10 + Math.random() * 0.20})`
+      : `rgba(${150 + Math.random() * 70},${215 + Math.random() * 30},220,${0.08 + Math.random() * 0.22})`;
+    g.lineWidth = 1 + Math.random() * 2.2;
+    const x = Math.random() * s; const y = Math.random() * s; const len = 16 + Math.random() * 58;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + len / 2, y + Math.random() * 6 - 3, x + len, y);
+    g.stroke();
+  }
+});
+const grassTex = canvasTexture(128, (g, s) => {
+  g.fillStyle = '#49683e'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 900; i++) {
+    g.strokeStyle = `rgba(${52 + Math.random() * 60},${96 + Math.random() * 70},${44 + Math.random() * 34},0.55)`;
+    const x = Math.random() * s; const y = Math.random() * s;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.random() * 4 - 2, y - 3 - Math.random() * 6); g.stroke();
+  }
+  for (let i = 0; i < 14; i++) { // dusk flowers
+    g.fillStyle = ['#e8a33d', '#d97a9a', '#f3e6c8'][i % 3];
+    g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 1.8, 0, 7); g.fill();
+  }
+});
+const hullTex = canvasTexture(128, (g, s) => {
+  g.fillStyle = '#7a3b2e'; g.fillRect(0, 0, s, s);
+  for (let r = 0; r < 4; r++) { // strakes
+    g.fillStyle = `rgba(0,0,0,${0.16 + r * 0.05})`;
+    g.fillRect(0, r * 32 + 28, s, 4);
+    g.fillStyle = 'rgba(255,190,130,0.10)';
+    g.fillRect(0, r * 32 + 2, s, 3);
+  }
+  for (let i = 0; i < 60; i++) {
+    g.strokeStyle = `rgba(46,20,14,${0.18 + Math.random() * 0.3})`;
+    g.lineWidth = 1;
+    const y = Math.random() * s;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(s, y + Math.random() * 4 - 2); g.stroke();
+  }
+});
+// Radial glow sprite texture (lantern halos, moon glitter).
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,214,140,0.95)');
+  grad.addColorStop(0.35, 'rgba(255,170,80,0.42)');
+  grad.addColorStop(1, 'rgba(255,150,60,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+})();
+function glowSprite(scale, opacity = 0.85) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false }));
+  sp.scale.setScalar(scale);
+  return sp;
+}
 
 const MAT = {
   timber: new THREE.MeshStandardMaterial({ map: timberTex, roughness: 0.9 }),
   timberDark: new THREE.MeshStandardMaterial({ color: PALETTE.timberDark, roughness: 0.95 }),
   cream: new THREE.MeshStandardMaterial({ map: weaveTex, roughness: 0.85 }),
   creamPlain: new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.85 }),
-  hull: new THREE.MeshStandardMaterial({ color: 0x7a3b2e, roughness: 0.8 }),
+  hull: new THREE.MeshStandardMaterial({ map: hullTex, roughness: 0.78 }),
   hullTrim: new THREE.MeshStandardMaterial({ color: PALETTE.amber, roughness: 0.6 }),
-  grass: new THREE.MeshStandardMaterial({ color: 0x527a48, roughness: 1 }),
-  sand: new THREE.MeshStandardMaterial({ color: 0xb3945e, roughness: 1 }),
+  grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xae8f5c, roughness: 1 }),
   rock: new THREE.MeshStandardMaterial({ color: 0x7d7f82, roughness: 1, flatShading: true }),
   foam: new THREE.MeshStandardMaterial({ color: PALETTE.foam, roughness: 0.6, emissive: 0x39505a, emissiveIntensity: 0.5 }),
   lanternGlass: new THREE.MeshStandardMaterial({ color: 0xffb84d, emissive: 0xe8890c, emissiveIntensity: 1.7, roughness: 0.3 }),
@@ -287,7 +359,7 @@ function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 12) {
 
   const moon = new THREE.Mesh(new THREE.CircleGeometry(2.1, 32),
     new THREE.MeshBasicMaterial({ color: 0xf7ecd2, fog: false }));
-  moon.position.set(-17, 15, -34); moon.lookAt(0, 4, 0);
+  moon.position.set(-15, 11.5, -40); moon.lookAt(0, 4, 0);
   scene.add(moon);
   const moonGlow = new THREE.Mesh(new THREE.CircleGeometry(3.6, 32),
     new THREE.MeshBasicMaterial({ color: 0xe8a33d, transparent: true, opacity: 0.16, fog: false }));
@@ -305,23 +377,155 @@ function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 12) {
   scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
     color: 0xf3e6c8, size: 0.16, transparent: true, opacity: 0.85, fog: false })));
 
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x35244a, roughness: 1, flatShading: true });
-  const hillMat2 = new THREE.MeshStandardMaterial({ color: 0x24382e, roughness: 1, flatShading: true });
-  [[-20, -24, 15, 7, hillMat], [4, -28, 20, 9, hillMat], [22, -22, 14, 6, hillMat2],
-   [-26, -12, 12, 5, hillMat2], [28, -10, 12, 5.5, hillMat]].forEach(([x, z, r, h, mat]) => {
-    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mat);
-    hill.position.set(x, h / 2 - 0.6, z);
+  // M5 layered backdrop: two plum ridges, a tree line, and the far-bank
+  // village with lit windows — the shore the ferry serves. All behind
+  // the board (z < -10), never intruding on the playfield.
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x402a58, roughness: 1, flatShading: true });
+  const ridgeMat2 = new THREE.MeshStandardMaterial({ color: 0x2c3a44, roughness: 1, flatShading: true });
+  [[-24, -40, 20, 10, ridgeMat], [2, -44, 26, 12, ridgeMat], [26, -38, 18, 9, ridgeMat2],
+   [-34, -30, 16, 7, ridgeMat2], [36, -28, 16, 8, ridgeMat]].forEach(([x, z, r, h, mat]) => {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), mat);
+    hill.position.set(x, h / 2 - 1.2, z);
     hill.rotation.y = Math.random() * Math.PI;
     scene.add(hill);
   });
+  // Far bank strip + village silhouettes with amber windows.
+  const farBank = new THREE.Mesh(new THREE.BoxGeometry(76, 1.1, 7),
+    new THREE.MeshStandardMaterial({ color: 0x2e4a34, roughness: 1 }));
+  farBank.position.set(0, -0.15, -13.2);
+  scene.add(farBank);
+  const houseWall = new THREE.MeshStandardMaterial({ color: 0x4a3648, roughness: 1 });
+  const houseWall2 = new THREE.MeshStandardMaterial({ color: 0x5a4038, roughness: 1 });
+  const roofMatFar = new THREE.MeshStandardMaterial({ color: 0x33223c, roughness: 1, flatShading: true });
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0xffc766, emissive: 0xe8890c, emissiveIntensity: 2.2, roughness: 0.4 });
+  for (let i = 0; i < 11; i++) {
+    const hx = -30 + i * 6 + (Math.random() - 0.5) * 2.4;
+    const hw = 2.6 + Math.random() * 1.8; const hh = 1.7 + Math.random() * 1.3;
+    const house = new THREE.Group();
+    house.position.set(hx, 0.4, -14.0 - Math.random() * 1.8);
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, 2.2), i % 2 ? houseWall : houseWall2);
+    walls.position.y = hh / 2;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(hw * 0.78, 1.25, 4), roofMatFar);
+    roof.position.y = hh + 0.6; roof.rotation.y = Math.PI / 4; roof.scale.z = 0.72;
+    house.add(walls, roof);
+    const nw = 2 + Math.floor(Math.random() * 3);
+    for (let wI = 0; wI < nw; wI++) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.44), windowMat);
+      win.position.set((Math.random() - 0.5) * (hw - 0.8), 0.5 + Math.random() * (hh - 0.9), 1.12);
+      house.add(win);
+    }
+    if (i % 3 === 0) { // chimney with a wisp of lamplight glow
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.9, 0.36), houseWall2);
+      chim.position.set(hw * 0.28, hh + 0.9, 0);
+      house.add(chim);
+    }
+    scene.add(house);
+  }
+  // Tree line between village and water.
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x24402e, roughness: 1, flatShading: true });
+  const pineMat2 = new THREE.MeshStandardMaterial({ color: 0x2e5238, roughness: 1, flatShading: true });
+  for (let i = 0; i < 34; i++) {
+    const tx = -36 + i * 2.15 + (Math.random() - 0.5) * 1.2;
+    const th = 1.7 + Math.random() * 1.9;
+    const pine = new THREE.Mesh(new THREE.ConeGeometry(0.85 + Math.random() * 0.5, th, 7),
+      i % 2 ? pineMat : pineMat2);
+    pine.position.set(tx, th / 2 + 0.25, -11.6 - Math.random() * 1.2);
+    scene.add(pine);
+  }
+  // String of shore lanterns along the far bank — home lights.
+  const shoreGlow = [];
+  for (let i = 0; i < 9; i++) {
+    const lx = -26 + i * 6.5;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.0, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3d2c20, roughness: 1 }));
+    post.position.set(lx, 1.0, -10.7);
+    scene.add(post);
+    const lampBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.34), windowMat);
+    lampBox.position.set(lx, 2.05, -10.7);
+    scene.add(lampBox);
+    const gl = glowSprite(2.6, 0.5);
+    gl.position.copy(lampBox.position);
+    scene.add(gl);
+    shoreGlow.push(gl);
+  }
+  scene.userData.shoreGlow = shoreGlow;
+  // Mist bands drifting over the far water.
+  const mistMat = new THREE.MeshBasicMaterial({
+    color: 0xc9a8c8, transparent: true, opacity: 0.10, depthWrite: false });
+  const mists = [];
+  [[0, 1.15, -10.6, 64, 1.5], [-8, 0.75, -8.8, 48, 1.0], [10, 1.5, -12.2, 56, 1.8]].forEach(([x, y, z, w, h]) => {
+    const mist = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mistMat);
+    mist.position.set(x, y, z);
+    scene.add(mist);
+    mists.push(mist);
+  });
+  scene.userData.mists = mists;
 
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 70),
-    new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.35, metalness: 0.1,
-      color: 0xc4dde2 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(110, 80),
+    new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.3, metalness: 0.12,
+      color: 0xd4e6e2 }));
   water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.32;
+  water.position.y = -0.34;
   water.receiveShadow = true;
   scene.add(water);
+  // Moon-glitter path + floating paper lanterns on the open river.
+  const floaters = [];
+  for (let i = 0; i < 14; i++) {
+    const g = new THREE.Group();
+    const side = i % 2 ? 1 : -1;
+    g.position.set(side * (10.5 + Math.random() * 13), -0.22, -9 + Math.random() * 17);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 0.34, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xf08c1e,
+        emissiveIntensity: 1.5, roughness: 0.8 }));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.16, 10),
+      new THREE.MeshStandardMaterial({ color: 0x7a3b2e, roughness: 0.9 }));
+    cap.position.y = 0.45;
+    g.add(cap);
+    shade.position.y = 0.2;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.07, 10),
+      new THREE.MeshStandardMaterial({ color: 0x5a4230, roughness: 1 }));
+    base.position.y = 0.03;
+    const gl = glowSprite(1.45, 0.5);
+    gl.position.y = 0.28;
+    g.add(base, shade, gl);
+    g.userData = { phase: Math.random() * 9, drift: 0.12 + Math.random() * 0.2, x0: g.position.x };
+    scene.add(g);
+    floaters.push(g);
+  }
+  scene.userData.floaters = floaters;
+  // Fireflies over the banks.
+  const flyGeo = new THREE.BufferGeometry();
+  const flyPos = new Float32Array(90 * 3);
+  for (let i = 0; i < 90; i++) {
+    flyPos[i * 3] = (Math.random() - 0.5) * 34;
+    flyPos[i * 3 + 1] = 0.5 + Math.random() * 2.6;
+    flyPos[i * 3 + 2] = -11 + Math.random() * 20;
+  }
+  flyGeo.setAttribute('position', new THREE.BufferAttribute(flyPos, 3));
+  const flies = new THREE.Points(flyGeo, new THREE.PointsMaterial({
+    color: 0xffd98a, size: 0.11, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(flies);
+  scene.userData.flies = flies;
+  // Foreground reed silhouettes framing the bottom corners.
+  const fgReedMat = new THREE.MeshStandardMaterial({ color: 0x1e3a2a, roughness: 1 });
+  [[-11.5, 8.6], [-10.2, 9.4], [11.5, 8.6], [10.4, 9.6], [-12.6, 7.4], [12.6, 7.2]].forEach(([x, z]) => {
+    for (let i = 0; i < 7; i++) {
+      const h = 1.6 + Math.random() * 1.7;
+      const reed = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.045, h, 5), fgReedMat);
+      reed.position.set(x + (Math.random() - 0.5) * 1.1, h / 2 - 0.3, z + (Math.random() - 0.5) * 0.7);
+      reed.rotation.z = (Math.random() - 0.5) * 0.22;
+      scene.add(reed);
+      if (Math.random() < 0.5) {
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 7),
+          new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 1 }));
+        head.position.set(reed.position.x, h - 0.42, reed.position.z);
+        head.rotation.z = reed.rotation.z;
+        scene.add(head);
+      }
+    }
+  });
   scene.userData.water = water;
 }
 
@@ -343,6 +547,24 @@ function makeFigure(cloakId, { seated = false, hat = true } = {}) {
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = seated ? 0.46 : 0.66;
   g.add(scarf);
+  // M5 authored figure: cloak hem trim, arms, a traveller's satchel.
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(seated ? 0.22 : 0.235, 0.028, 6, 18), MAT.creamPlain);
+  hem.rotation.x = Math.PI / 2;
+  hem.position.y = 0.045;
+  g.add(hem);
+  [-1, 1].forEach((side) => {
+    const arm = cyl(0.04, 0.05, seated ? 0.3 : 0.4, cloak, side * 0.19, seated ? 0.3 : 0.42, 0.03, 7);
+    arm.rotation.z = side * 0.38;
+    arm.rotation.x = seated ? -0.55 : -0.12;
+    g.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 7), MAT.skin);
+    hand.position.set(side * 0.26, seated ? 0.18 : 0.24, seated ? 0.14 : 0.06);
+    g.add(hand);
+  });
+  const satchel = box(0.17, 0.2, 0.09, MAT.timber, 0.2, seated ? 0.24 : 0.34, -0.1);
+  satchel.rotation.z = 0.12;
+  g.add(satchel);
+  g.add(box(0.18, 0.06, 0.1, MAT.hullTrim, 0.2, (seated ? 0.24 : 0.34) + 0.09, -0.1));
   return g;
 }
 function makeLanternPost(height = 1.5) {
@@ -354,6 +576,8 @@ function makeLanternPost(height = 1.5) {
   lamp.add(box(0.24, 0.05, 0.24, MAT.iron, 0, 0.16, 0));
   lamp.add(box(0.2, 0.28, 0.2, MAT.lanternGlass, 0, 0, 0));
   lamp.add(box(0.24, 0.05, 0.24, MAT.iron, 0, -0.16, 0));
+  const gl = glowSprite(1.65, 0.6);
+  lamp.add(gl);
   g.add(lamp);
   g.userData.lamp = lamp;
   return g;
@@ -368,6 +592,7 @@ let polerGroup = null;       // M3: dip animation on every pole
 let poleMesh = null;
 let polerArm = null;
 let aboardGroup = null;
+let ferryGlow = null;
 {
   const hull = box(1.15, 0.34, 0.78, MAT.hull, 0, 0.2, 0);
   const bow = new THREE.Mesh(new THREE.ConeGeometry(0.39, 0.62, 4), MAT.hull);
@@ -380,6 +605,33 @@ let aboardGroup = null;
   const bench = box(0.78, 0.07, 0.3, MAT.timber, -0.12, 0.58, 0);
   const benchLegs = box(0.7, 0.16, 0.24, MAT.timberDark, -0.12, 0.47, 0);
   ferry.add(hull, bow, stern, deck, railL, railR, bench, benchLegs);
+  // M5 hero authoring: gunwale strake, painted bow eyes (river custom —
+  // the ferry must see her way home), bench cushions, rope coils.
+  [-1, 1].forEach((side) => {
+    ferry.add(box(1.28, 0.09, 0.07, MAT.hullTrim, 0, 0.4, side * 0.4));
+    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.085, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf3e6c8, roughness: 0.6 }));
+    eye.position.set(0.52, 0.27, side * 0.405);
+    if (side < 0) eye.rotation.y = Math.PI;
+    ferry.add(eye);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.04, 14),
+      new THREE.MeshStandardMaterial({ color: 0x241630, roughness: 0.6 }));
+    pupil.position.set(0.55, 0.27, side * 0.412);
+    if (side < 0) pupil.rotation.y = Math.PI;
+    ferry.add(pupil);
+  });
+  [-0.3, 0.06].forEach((x, i) => {
+    ferry.add(box(0.3, 0.06, 0.3,
+      new THREE.MeshStandardMaterial({ color: i ? 0x8c4a6e : 0x2a7a84, roughness: 0.95 }),
+      x, 0.65, 0));
+  });
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.045, 7, 18),
+    new THREE.MeshStandardMaterial({ color: 0xb3945e, roughness: 1 }));
+  coil.rotation.x = Math.PI / 2;
+  coil.position.set(0.48, 0.47, -0.28);
+  coil.castShadow = true;
+  ferry.add(coil);
+  ferry.add(cyl(0.09, 0.11, 0.24, MAT.timber, -0.52, 0.56, -0.3, 10)); // bucket
   // Canopy: four posts + cream canvas roof with a rust stripe (weave tex).
   [[-0.5, 0.36], [-0.5, -0.36], [0.42, 0.36], [0.42, -0.36]].forEach(([x, z]) => {
     ferry.add(cyl(0.035, 0.035, 1.3, MAT.timberDark, x, 1.08, z, 8));
@@ -393,6 +645,23 @@ let aboardGroup = null;
     ferry.add(slope);
   });
   ferry.add(box(1.22, 0.07, 0.09, MAT.hullTrim, -0.04, 1.98, 0));
+  // Scalloped canvas fringe + a string of mini lanterns under the eaves.
+  [-1, 1].forEach((side) => {
+    for (let i = 0; i < 7; i++) {
+      const scallop = new THREE.Mesh(new THREE.SphereGeometry(0.075, 9, 7),
+        i % 2 ? MAT.creamPlain : new THREE.MeshStandardMaterial({ color: 0xc8543c, roughness: 0.9 }));
+      scallop.position.set(-0.56 + i * 0.175, 1.66, side * 0.45);
+      scallop.scale.y = 0.72;
+      ferry.add(scallop);
+    }
+  });
+  for (let i = 0; i < 4; i++) {
+    const mini = new THREE.Group();
+    mini.position.set(-0.42 + i * 0.27, 1.52, 0.42);
+    mini.add(cyl(0.012, 0.012, 0.12, MAT.timberDark, 0, 0.08, 0, 5));
+    mini.add(box(0.09, 0.12, 0.09, MAT.lanternGlass, 0, -0.03, 0));
+    ferry.add(mini);
+  }
   // Lantern mast at the bow — the light the whole game is named for.
   ferry.add(cyl(0.04, 0.055, 1.5, MAT.timberDark, 0.62, 1.1, 0, 8));
   ferry.add(box(0.34, 0.05, 0.05, MAT.timberDark, 0.74, 1.82, 0));
@@ -403,9 +672,18 @@ let aboardGroup = null;
   lamp.add(box(0.26, 0.05, 0.26, MAT.iron, 0, -0.18, 0));
   ferryLanternLamp = lamp;
   ferry.add(lamp);
-  ferryLanternLight = new THREE.PointLight(PALETTE.amber, 14, 9, 1.8);
+  ferryLanternLight = new THREE.PointLight(PALETTE.amber, 14, 10, 1.8);
   ferryLanternLight.position.set(0.88, 1.6, 0);
   ferry.add(ferryLanternLight);
+  ferryGlow = glowSprite(2.6, 0.7);
+  ferryGlow.position.set(0.88, 1.58, 0);
+  ferry.add(ferryGlow);
+  // Stern lantern — smaller, so the bow light stays the hero.
+  ferry.add(cyl(0.03, 0.04, 0.85, MAT.timberDark, -0.72, 0.85, -0.28, 7));
+  ferry.add(box(0.13, 0.18, 0.13, MAT.lanternGlass, -0.72, 1.34, -0.28));
+  const sternGlow = glowSprite(1.15, 0.5);
+  sternGlow.position.set(-0.72, 1.34, -0.28);
+  ferry.add(sternGlow);
   // The poler: silhouette at the stern, pole in the water.
   const poler = new THREE.Group(); poler.position.set(-0.52, 0.44, 0.1);
   poler.add(cyl(0.13, 0.22, 0.72, MAT.silhouette, 0, 0.36, 0, 10));
@@ -414,6 +692,12 @@ let aboardGroup = null;
   poler.add(pHead);
   poler.add(cyl(0.3, 0.3, 0.04, MAT.silhouette, 0, 0.98, 0, 14));
   poler.add(cyl(0.14, 0.17, 0.18, MAT.silhouette, 0, 1.06, 0, 12));
+  const pScarf = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.05, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xc8543c, roughness: 0.9 }));
+  pScarf.rotation.x = Math.PI / 2;
+  pScarf.position.y = 0.76;
+  poler.add(pScarf);
+  poler.add(box(0.3, 0.07, 0.3, MAT.hullTrim, 0, 0.34, 0)); // sash
   const pole = cyl(0.028, 0.028, 2.1, MAT.timber, -0.34, 0.35, 0.3, 8);
   pole.rotation.z = 0.42; pole.rotation.x = -0.3;
   poler.add(pole);
@@ -549,30 +833,70 @@ function buildBoard(level) {
           reed.rotation.z = (Math.random() - 0.5) * 0.24;
           boardGroup.add(reed);
         }
-        if ((x + y) % 2 === 0) {
+        if ((x * 3 + y) % 3 !== 2) {
           const tree = new THREE.Group();
-          tree.position.set(p.x + 0.42, 0.3, p.z - 0.42); tree.scale.setScalar(0.72);
-          tree.add(cyl(0.07, 0.11, 0.8, MAT.timberDark, 0, 0.4, 0, 8));
-          const crownMat = new THREE.MeshStandardMaterial({ color: 0x3d6644, roughness: 1, flatShading: true });
-          const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.5, 8), crownMat);
-          c1.position.y = 1.45; c1.castShadow = true;
-          const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.44, 1.1, 8), crownMat);
-          c2.position.y = 2.15; c2.castShadow = true;
-          tree.add(c1, c2);
+          tree.position.set(p.x + 0.42, 0.14, p.z - 0.42);
+          tree.scale.setScalar(0.62 + ((x * 7 + y * 3) % 4) * 0.09);
+          tree.add(cyl(0.07, 0.12, 0.85, MAT.timberDark, 0, 0.42, 0, 8));
+          const crownMat = new THREE.MeshStandardMaterial({
+            color: [0x3d6644, 0x527a48, 0x2e5238][(x + y) % 3], roughness: 1, flatShading: true });
+          if ((x + y) % 2 === 0) { // pine
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.5, 8), crownMat);
+            c1.position.y = 1.45; c1.castShadow = true;
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.44, 1.1, 8), crownMat);
+            c2.position.y = 2.15; c2.castShadow = true;
+            tree.add(c1, c2);
+          } else { // round dusk canopy with plum blossom flecks
+            [[0, 1.35, 0, 0.58], [0.34, 1.1, 0.14, 0.4], [-0.32, 1.16, -0.1, 0.42]].forEach(([cx, cy, cz, r]) => {
+              const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), crownMat);
+              blob.position.set(cx, cy, cz); blob.castShadow = true;
+              tree.add(blob);
+            });
+            for (let i = 0; i < 6; i++) {
+              const blossom = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 6),
+                new THREE.MeshStandardMaterial({ color: 0xd97a9a, roughness: 0.9 }));
+              blossom.position.set((Math.random() - 0.5) * 0.9, 1.15 + Math.random() * 0.55,
+                (Math.random() - 0.5) * 0.9);
+              tree.add(blossom);
+            }
+          }
           boardGroup.add(tree);
+        }
+        // shoreline stones where bank meets water
+        for (let i = 0; i < 3; i++) {
+          const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1 + Math.random() * 0.09), MAT.rock);
+          stone.position.set(p.x + (Math.random() - 0.5) * 1.3, 0.02, p.z + 0.72);
+          stone.castShadow = true;
+          boardGroup.add(stone);
         }
         continue;
       }
-      // water tile with a hand-laid checker of teals
-      const shade = (x + y) % 2 === 0 ? 0x1f6a78 : 0x185664;
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.985, 0.1, CELL * 0.985),
-        new THREE.MeshStandardMaterial({ color: shade, roughness: 0.32, metalness: 0.08 }));
+      // M5 water: ripple-textured tile, tint drifting cell to cell so
+      // the grid reads by seams and light, not a checkerboard.
+      const hash = ((x * 37 + y * 91) % 7) / 6; // 0..1 deterministic
+      const tint = new THREE.Color(0xb9d8d4).lerp(new THREE.Color(0x7fb4bc), hash * 0.55);
+      if ((x + y) % 2 === 0) tint.multiplyScalar(1.05);
+      const tile = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.99, 0.1, CELL * 0.99),
+        new THREE.MeshStandardMaterial({ map: tileTex, color: tint, roughness: 0.24, metalness: 0.1, emissive: 0x0b323c, emissiveIntensity: 0.55 }));
       tile.position.set(p.x, -0.16, p.z);
       tile.receiveShadow = true;
       boardGroup.add(tile);
       if (shallowSet.has(k)) {
-        const sand = cyl(0.44, 0.58, 0.09, MAT.sand, p.x, -0.1, p.z, 18);
+        const sand = cyl(0.44, 0.6, 0.1, MAT.sand, p.x, -0.12, p.z, 18);
         boardGroup.add(sand);
+        const sand2 = cyl(0.3, 0.42, 0.08, MAT.sand, p.x + 0.34, -0.11, p.z - 0.3, 14);
+        boardGroup.add(sand2);
+        const ripple = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.02, 6, 28), MAT.foam);
+        ripple.rotation.x = Math.PI / 2;
+        ripple.position.set(p.x, -0.07, p.z);
+        boardGroup.add(ripple);
+        for (let i = 0; i < 3; i++) {
+          const reed = cyl(0.014, 0.028, 0.55 + Math.random() * 0.3,
+            new THREE.MeshStandardMaterial({ color: PALETTE.reed, roughness: 1 }),
+            p.x - 0.4 + i * 0.14, 0.2, p.z + 0.42, 5);
+          reed.rotation.z = (Math.random() - 0.5) * 0.2;
+          boardGroup.add(reed);
+        }
       }
       if (shoalSet.has(k)) {
         for (let i = 0; i < 3; i++) {
@@ -582,7 +906,12 @@ function buildBoard(level) {
           rock.castShadow = true; rock.receiveShadow = true;
           boardGroup.add(rock);
         }
-        const foamRing = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.028, 8, 24), MAT.foam);
+        const moss = new THREE.Mesh(new THREE.SphereGeometry(0.2, 9, 7),
+          new THREE.MeshStandardMaterial({ color: 0x527a48, roughness: 1, flatShading: true }));
+        moss.position.set(p.x + 0.08, 0.16, p.z - 0.05);
+        moss.scale.y = 0.45;
+        boardGroup.add(moss);
+        const foamRing = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 8, 24), MAT.foam);
         foamRing.rotation.x = Math.PI / 2;
         foamRing.position.set(p.x, -0.08, p.z);
         boardGroup.add(foamRing);
@@ -596,6 +925,12 @@ function buildBoard(level) {
         const a2 = new THREE.Mesh(armGeo, MAT.foam);
         a2.rotation.y = -0.72; a2.position.set(-0.1, 0, 0.17);
         chev.add(a1, a2);
+        const echoGeo = new THREE.BoxGeometry(0.38, 0.03, 0.1);
+        const e1 = new THREE.Mesh(echoGeo, MAT.foam);
+        e1.rotation.y = 0.72; e1.position.set(-0.42, 0, -0.13);
+        const e2 = new THREE.Mesh(echoGeo, MAT.foam);
+        e2.rotation.y = -0.72; e2.position.set(-0.42, 0, 0.13);
+        chev.add(e1, e2);
         chev.position.set(p.x, -0.07, p.z);
         chev.rotation.y = { E: Math.PI, S: Math.PI / 2, W: 0, N: -Math.PI / 2 }[cur.dir];
         chev.userData = { base: p.clone(), dir: cur.dir, phase: (x * 3 + y * 7) % 5 };
@@ -611,6 +946,20 @@ function buildBoard(level) {
         [[-0.62, -0.62], [0.62, -0.62], [-0.62, 0.62], [0.62, 0.62]].forEach(([dx, dz]) => {
           dock.add(cyl(0.06, 0.06, 0.55, MAT.timberDark, dx, -0.12, dz, 8));
         });
+        // M5 dock dressing: mooring bollard + rope coil + barrel,
+        // placed by cell hash so docks differ but never block figures.
+        const dh = (x * 13 + y * 29) % 3;
+        dock.add(cyl(0.07, 0.09, 0.34, MAT.iron, dh === 0 ? 0.6 : -0.6, 0.26, 0.6, 9));
+        const coil2 = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 7, 18),
+          new THREE.MeshStandardMaterial({ color: 0xb3945e, roughness: 1 }));
+        coil2.rotation.x = Math.PI / 2;
+        coil2.position.set(dh === 1 ? 0.58 : -0.58, 0.14, -0.58);
+        dock.add(coil2);
+        if (dh === 2) {
+          const barrel = cyl(0.17, 0.19, 0.42, MAT.timber, 0.58, 0.31, -0.5, 12);
+          dock.add(barrel);
+          dock.add(cyl(0.195, 0.195, 0.05, MAT.iron, 0.58, 0.42, -0.5, 12));
+        }
         boardGroup.add(dock);
       }
     }
@@ -629,6 +978,12 @@ function buildBoard(level) {
     flag.add(cloth);
     flag.userData.cloth = cloth;
     boardGroup.add(flag);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 8, 30),
+      new THREE.MeshStandardMaterial({ color: CLOAKS[p.id], emissive: CLOAKS[p.id],
+        emissiveIntensity: 0.55, roughness: 0.6 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(to.x, 0.16, to.z);
+    boardGroup.add(ring);
     const post = makeLanternPost(1.45);
     const from = cellToWorld(level, p.from.x, p.from.y);
     post.position.set(from.x - 0.58, 0.1, from.z - 0.58);
@@ -649,6 +1004,16 @@ function buildBoard(level) {
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.03, 8, 18, Math.PI), MAT.iron);
     handle.position.y = 0.44; handle.castShadow = true;
     g.add(handle);
+    g.add(cyl(0.185, 0.185, 0.1, MAT.lanternGlass, 0, 0.24, 0, 14));
+    const canGlow = glowSprite(1.15, 0.55);
+    canGlow.position.y = 0.3;
+    g.add(canGlow);
+    const canRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.028, 7, 24),
+      new THREE.MeshStandardMaterial({ color: PALETTE.amber, emissive: 0xe8890c,
+        emissiveIntensity: 0.8, roughness: 0.5 }));
+    canRing.rotation.x = Math.PI / 2;
+    canRing.position.y = 0.03;
+    g.add(canRing);
     boardGroup.add(g);
     canViews.push(g);
   });
@@ -722,8 +1087,9 @@ function syncViews(run) {
     const def = level.cargo[i];
     if (c.status === 'aboard') {
       const crate = makeCrate(c.id, def.weight || 1);
-      crate.scale.setScalar((def.weight || 1) >= 2 ? 0.62 : 0.72);
-      crate.position.set(0.4, 0.44, i === 0 ? 0.2 : -0.2);
+      crate.scale.setScalar((def.weight || 1) >= 2 ? 0.7 : 0.78);
+      crate.position.set(0.52, 0.44, i === 0 ? 0.24 : -0.24);
+      crate.rotation.y = i === 0 ? 0.18 : -0.14;
       aboardGroup.add(crate);
       return;
     }
@@ -753,7 +1119,7 @@ function fitCamera(level) {
   // clears the manifest card and the east dock clears the compass.
   const pull = span > 8 ? 1.92 : 1.62;
   const dist = span * pull * Math.max(1, Math.pow(1.38 / Math.max(0.35, aspect), 0.85));
-  camBase.set(0, dist * 0.74, dist * 0.86);
+  camBase.set(0, dist * 0.67, dist * 0.92);
 }
 
 // Ferry visual motion: waypoint tween through move + drift cells.
@@ -1022,7 +1388,7 @@ function toMenu() {
   pendingFeedback = null;
   state.gutterTarget = 0;
   document.body.classList.remove('guttered');
-  state.boardOffsetX = 3.3;
+  state.boardOffsetX = 4.4;
   setHudVisible(false);
   refreshMenu();
   showScreen('menu');
@@ -1584,6 +1950,31 @@ function animate(now) {
   state.chevronPulse = Math.max(0, state.chevronPulse - dt * 2.4);
   waterTex.offset.x = (elapsed * 0.008) % 1;
   waterTex.offset.y = (elapsed * 0.003) % 1;
+  tileTex.offset.x = (elapsed * 0.006) % 1;
+  tileTex.offset.y = (elapsed * 0.0025) % 1;
+  // M5 ambient life: floating lanterns bob/drift, mist slides,
+  // fireflies wander, shore lanterns breathe.
+  for (const g of scene.userData.floaters || []) {
+    g.position.y = -0.22 + Math.sin(elapsed * 1.3 + g.userData.phase) * 0.045;
+    g.position.x = g.userData.x0 + Math.sin(elapsed * g.userData.drift + g.userData.phase) * 0.8;
+    g.rotation.y = Math.sin(elapsed * 0.4 + g.userData.phase) * 0.3;
+  }
+  (scene.userData.mists || []).forEach((m, i) => {
+    m.position.x = Math.sin(elapsed * 0.05 + i * 2.1) * 3.2 + (i - 1) * 8;
+  });
+  if (scene.userData.flies) {
+    scene.userData.flies.position.y = Math.sin(elapsed * 0.7) * 0.22;
+    scene.userData.flies.position.x = Math.sin(elapsed * 0.23) * 0.9;
+    scene.userData.flies.material.opacity = 0.62 + Math.sin(elapsed * 2.3) * 0.28;
+  }
+  (scene.userData.shoreGlow || []).forEach((gl, i) => {
+    gl.material.opacity = 0.42 + Math.sin(elapsed * 2.6 + i * 1.7) * 0.12;
+  });
+  if (ferryGlow) {
+    const gs = 2.5 * (0.55 + 0.45 * Math.min(1.4, ferryLanternLight.intensity / 14));
+    ferryGlow.scale.setScalar(gs);
+    ferryGlow.material.opacity = 0.34 + 0.4 * Math.min(1, ferryLanternLight.intensity / 16);
+  }
 
   // Wake particles.
   for (let j = 0; j < WAKE_N; j++) {
@@ -1628,7 +2019,7 @@ function animate(now) {
 
   // Board offset eases between menu framing and play framing.
   if (boardGroup) {
-    const targetX = state.screen === 'menu' ? 3.3 : state.boardOffsetX;
+    const targetX = state.screen === 'menu' ? 4.4 : state.boardOffsetX;
     boardGroup.position.x += (targetX - boardGroup.position.x) * Math.min(1, dt * 3);
     if (!ferryTween && state.screen === 'menu' && state.demo) {
       const p = cellToWorld(LEVELS[0], state.demo.run.x, state.demo.run.y);
@@ -1644,7 +2035,7 @@ function animate(now) {
     camBase.x + (Math.random() - 0.5) * shake * 0.5,
     camBase.y + (Math.random() - 0.5) * shake * 0.35,
     camBase.z);
-  camera.lookAt(state.screen === 'menu' ? 1.6 : 0, 0, 0.2);
+  camera.lookAt(state.screen === 'menu' ? 2.3 : 0, 0.1, -0.7);
 
   renderer.render(scene, camera);
 }

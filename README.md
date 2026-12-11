@@ -39,7 +39,7 @@ last light runs out.
   Par is the ferryman's best route, certified by an exact solver;
   match it for rank S.
 
-## Crossings (v0.4.0 — M4 depth systems)
+## Crossings (v0.5.0 — M5 graphics & menu max-out)
 
 | # | Crossing | Identity | Par | Budget |
 |---|----------|----------|-----|--------|
@@ -74,6 +74,13 @@ gutters mid-river), and blind to cargo weight fails Crossings
   randomness); an exact BFS solver certifies every par. Random,
   greedy and one-strategy bots fail every crossing; the solver clears
   each at par through the public pole inputs only.
+- The dusk river: a far-bank village with lit windows behind a pine
+  tree line, shore lanterns, drifting paper lanterns, fireflies and
+  mist over ripple-textured water; the ferry carries painted bow
+  eyes, a scalloped canvas canopy with a string of mini lanterns,
+  and a bow lantern whose halo breathes with the oil gauge. The UI
+  is the ferryman's dock-board — stitched canvas manifest, timber
+  HUD plank with brass rivets, engraved compass rose.
 - Feel: every pole, drift, boarding, delivery, refusal, oil refill,
   clear, fail and restart answers within a beat — poler dip, wake
   ripples, lantern sparks/flare/sputter/gutter, named refusal pops,
