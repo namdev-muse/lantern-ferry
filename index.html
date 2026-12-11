@@ -6,7 +6,7 @@
 <title>Lantern Ferry — a dusk river-ferry puzzle</title>
 <meta name="description" content="Lantern Ferry: a 3D river-ferry puzzle. Pole the lantern ferry across the dusk river, ride the current, mind the oil, and land every passenger before the last light.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css?v=0.3.0">
+<link rel="stylesheet" href="style.css?v=0.4.0">
 <script type="importmap">
 {
   "imports": {
@@ -38,10 +38,11 @@
   <p class="manifest-title">Manifest</p>
   <div id="manifest-rows"></div>
   <p id="oil-line" class="oil-line"></p>
+  <p id="load-line" class="load-line"></p>
   <div class="chip-row">
     <button id="chip-oil" class="chip" type="button">Lantern oil</button>
     <button id="chip-current" class="chip" type="button">Current</button>
-    <button id="chip-cargo" class="chip chip-locked" type="button" aria-label="Cargo — locked">Cargo&nbsp;?</button>
+    <button id="chip-cargo" class="chip" type="button" aria-label="Cargo">Cargo</button>
   </div>
   <p id="hint" class="hint"></p>
 </div>
@@ -87,10 +88,10 @@
     <h2>How to ferry</h2>
     <ul class="how-list">
       <li><strong>Pole</strong> one cell north, east, south or west — arrow keys, WASD, or tap the compass rose. Space waits a pole.</li>
-      <li><strong>Current</strong> — pale chevrons carry the ferry one cell downstream after every pole. Ride it or cross above it.</li>
-      <li><strong>Passengers</strong> board at their dock and land at the dock flying their cloak colour. The bench holds two.</li>
+      <li><strong>Current</strong> — pale chevrons carry the ferry downstream after every pole: one cell light, <strong>two cells laden</strong>. Ride it or cross above it.</li>
+      <li><strong>Passengers</strong> board at their dock and land at the dock flying their cloak colour. The bench holds two, and some fares will not wait all evening — the manifest counts their patience.</li>
       <li><strong>Lantern oil</strong> — where the gauge shows, every pole burns one. An oil can on a dock refills the lantern, once.</li>
-      <li><strong>Cargo</strong> — crates on a dock load aboard as you pass and must land at their dock too. The manifest lists them.</li>
+      <li><strong>Cargo</strong> — crates load aboard as you pass and must land too. <strong>Heavy</strong> freight (a double stack) makes a laden hull: it drifts two cells in current and cannot cross the sandy <strong>shallows</strong>.</li>
       <li><strong>Shoals and banks</strong> refuse the hull — a refused pole costs nothing and says why.</li>
       <li>Land everyone before the <strong>last light</strong> (the pole budget) fades. Par is the ferryman's best; match it for rank S.</li>
     </ul>
@@ -143,6 +144,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=0.3.0"></script>
+<script type="module" src="game.js?v=0.4.0"></script>
 </body>
 </html>

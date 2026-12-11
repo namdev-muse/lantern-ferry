@@ -1,25 +1,26 @@
-// Lantern Ferry v0.3.0 — pure deterministic sim (no DOM, no Three.js,
+// Lantern Ferry v0.4.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: pole the ferry one cell N/E/S/W
 // (or wait); after each move the marked river current drifts the ferry
 // downstream. Deliver every passenger to their dock before the turn
 // budget (the last light) runs out.
 //
-// Depth systems are defined + unit-tested here from M1 and unlock in
-// the UI at M4 (locked "?" slots until then):
+// Depth systems, defined + unit-tested from M1 and unlocked at M4
+// (v0.4.0 — heavy cargo on C10–C12, load-bearing current/oil):
 //   (a) lantern oil economy — each move burns oil, oil cans refill
 //       (one dip each), detours vs shortcuts;
 //   (b) passengers with destinations + patience deadlines and a bench
 //       capacity — pickup order matters;
 //   (c) cargo weight — a heavily loaded ferry drifts further in the
 //       current and cannot cross shallows.
-// Crossings 1–3 already teach oil + a second passenger by doing; the
-// full system readouts land at M4.
+// Crossings 1–3 teach oil + a second passenger by doing; C7 teaches
+// light cargo, C10–C12 carry heavy cargo (weight 2) where the
+// shallows and the extra drift cell decide which water is safe.
 //
 // No oracle: current arrows, passengers and oil show where things ARE,
 // never where to go. Denied moves (shoal, bank, full bench, empty oil,
 // shallows under a heavy load) cost no turn and name the reason.
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, label: 'north' },
@@ -157,7 +158,7 @@ export const LEVELS = [
   {
     id: 7, name: 'Tea Crates', w: 8, h: 6,
     start: { x: 0, y: 3 }, bench: 2, budget: 20, par: 17,
-    hint: 'Sella waits south, the tea crates north, and both must land. The shallows will take a light hull.',
+    hint: 'Sella waits south, the tea crates north, and both must land. The crates are light — the shallows will take this hull.',
     shoals: cells([[4, 1], [4, 2], [3, 4], [5, 4]]),
     banks: cells([[0, 0], [7, 5]]),
     shallows: cells([[4, 3], [5, 3]]),
@@ -196,37 +197,39 @@ export const LEVELS = [
   },
   {
     id: 9, name: 'The Eddy', w: 9, h: 7,
-    start: { x: 0, y: 5 }, bench: 2, budget: 22, par: 19,
-    hint: 'West water runs north, east water runs south. The eddy between them is the whole crossing.',
+    start: { x: 0, y: 5 }, bench: 2, budget: 23, par: 20,
+    hint: 'West water runs north, east water runs south, and the mid-river runs south too. The eddy is the whole crossing — and Sella will not wait all evening.',
     shoals: cells([[4, 0], [4, 6], [7, 3], [2, 3]]),
     banks: cells([[0, 0], [0, 6]]),
     shallows: cells([[6, 0], [7, 0]]),
     current: [
       { x: 2, y: 2, dir: 'N' }, { x: 2, y: 4, dir: 'N' },
+      { x: 5, y: 1, dir: 'S' },
       { x: 6, y: 2, dir: 'S' }, { x: 6, y: 3, dir: 'S' }, { x: 6, y: 4, dir: 'S' },
     ],
     oil: { start: 10, cap: 12 },
     cans: cells([[4, 1]]),
     cargo: [],
     passengers: [
-      { id: 'tomas', name: 'Tomas', from: { x: 0, y: 5 }, to: { x: 8, y: 1 }, patience: null },
-      { id: 'sella', name: 'Sella', from: { x: 1, y: 0 }, to: { x: 8, y: 6 }, patience: 18 },
+      { id: 'tomas', name: 'Tomas', from: { x: 0, y: 5 }, to: { x: 8, y: 2 }, patience: null },
+      { id: 'sella', name: 'Sella', from: { x: 1, y: 0 }, to: { x: 8, y: 6 }, patience: 17 },
     ],
   },
   {
     id: 10, name: 'Two Cans', w: 10, h: 6,
-    start: { x: 0, y: 2 }, bench: 2, budget: 23, par: 20,
-    hint: 'Two oil cans, one lantern. Either detour feeds the crossing — the south road is shorter, the north road rides the current.',
+    start: { x: 0, y: 2 }, bench: 2, budget: 24, par: 21,
+    hint: 'Two oil cans, one lantern — either detour feeds the crossing. But the tea is heavy tonight: a laden hull cannot cross the shallows, and the current takes it further.',
     shoals: cells([[5, 1], [5, 2], [5, 3], [5, 4], [8, 0], [3, 0], [6, 4]]),
     banks: cells([[0, 0], [0, 5], [9, 0]]),
-    shallows: cells([[8, 4]]),
+    shallows: cells([[8, 1], [8, 2], [8, 4]]),
     current: [
       { x: 6, y: 0, dir: 'E' }, { x: 7, y: 0, dir: 'E' },
+      { x: 7, y: 4, dir: 'S' },
     ],
     oil: { start: 7, cap: 18 },
     cans: cells([[2, 0], [4, 5]]),
     cargo: [
-      { id: 'tea', name: 'Tea crates', at: { x: 7, y: 3 }, to: { x: 9, y: 2 }, weight: 1 },
+      { id: 'tea', name: 'Tea crates', at: { x: 7, y: 3 }, to: { x: 9, y: 2 }, weight: 2 },
     ],
     passengers: [
       { id: 'mira', name: 'Mira', from: { x: 0, y: 2 }, to: { x: 9, y: 1 }, patience: null },
@@ -237,10 +240,10 @@ export const LEVELS = [
   {
     id: 11, name: 'Plum Dusk', w: 10, h: 7,
     start: { x: 0, y: 3 }, bench: 2, budget: 25, par: 22,
-    hint: 'Crates, three fares, and the light going plum. Order is everything tonight.',
+    hint: 'The lamp oil is heavy, and the north channel is shallow. Order is everything tonight — Otis will not wait, and a laden hull must find deep water.',
     shoals: cells([[4, 2], [4, 3], [4, 4], [7, 5], [2, 6], [8, 0]]),
     banks: cells([[0, 0], [0, 6], [9, 0]]),
-    shallows: cells([[7, 2], [8, 2]]),
+    shallows: cells([[2, 1], [7, 2], [8, 2]]),
     current: [
       { x: 3, y: 1, dir: 'N' }, { x: 3, y: 2, dir: 'N' },
       { x: 6, y: 4, dir: 'S' }, { x: 6, y: 5, dir: 'S' },
@@ -248,35 +251,36 @@ export const LEVELS = [
     oil: { start: 9, cap: 14 },
     cans: cells([[2, 0], [5, 6]]),
     cargo: [
-      { id: 'lamp-oil', name: 'Lamp oil', at: { x: 2, y: 5 }, to: { x: 9, y: 2 }, weight: 1 },
+      { id: 'lamp-oil', name: 'Lamp oil', at: { x: 2, y: 5 }, to: { x: 9, y: 2 }, weight: 2 },
     ],
     passengers: [
       { id: 'sella', name: 'Sella', from: { x: 0, y: 3 }, to: { x: 9, y: 1 }, patience: null },
-      { id: 'otis', name: 'Otis', from: { x: 2, y: 0 }, to: { x: 9, y: 4 }, patience: 21 },
+      { id: 'otis', name: 'Otis', from: { x: 2, y: 0 }, to: { x: 9, y: 4 }, patience: 20 },
       { id: 'tomas', name: 'Tomas', from: { x: 9, y: 3 }, to: { x: 9, y: 6 }, patience: null },
     ],
   },
   {
     id: 12, name: 'The Whole River', w: 10, h: 7,
-    start: { x: 0, y: 4 }, bench: 2, budget: 26, par: 23,
-    hint: 'Every dock on the river is lit tonight. Pole like the ferryman you have become.',
+    start: { x: 0, y: 4 }, bench: 2, budget: 27, par: 24,
+    hint: 'Every dock is lit, the tea is heavy, and the east water runs south past the landing. Pole like the ferryman you have become.',
     shoals: cells([[3, 3], [3, 4], [6, 2], [6, 3], [8, 5], [1, 1], [7, 0]]),
     banks: cells([[0, 0], [0, 6], [9, 0]]),
     shallows: cells([[5, 6], [6, 6], [8, 1]]),
     current: [
       { x: 4, y: 1, dir: 'N' }, { x: 4, y: 2, dir: 'N' },
       { x: 7, y: 3, dir: 'S' }, { x: 7, y: 4, dir: 'S' },
+      { x: 8, y: 2, dir: 'S' },
       { x: 5, y: 5, dir: 'E' },
     ],
     oil: { start: 9, cap: 15 },
     cans: cells([[2, 0], [5, 0]]),
     cargo: [
-      { id: 'tea', name: 'Tea crates', at: { x: 0, y: 5 }, to: { x: 9, y: 2 }, weight: 1 },
+      { id: 'tea', name: 'Tea crates', at: { x: 0, y: 5 }, to: { x: 9, y: 2 }, weight: 2 },
       { id: 'letters', name: 'Letter satchel', at: { x: 6, y: 0 }, to: { x: 9, y: 5 }, weight: 1 },
     ],
     passengers: [
       { id: 'mira', name: 'Mira', from: { x: 0, y: 4 }, to: { x: 9, y: 1 }, patience: null },
-      { id: 'wren', name: 'Wren', from: { x: 2, y: 0 }, to: { x: 9, y: 3 }, patience: 22 },
+      { id: 'wren', name: 'Wren', from: { x: 2, y: 0 }, to: { x: 9, y: 3 }, patience: 21 },
       { id: 'bram', name: 'Bram', from: { x: 9, y: 4 }, to: { x: 9, y: 6 }, patience: null },
     ],
   },

@@ -1,4 +1,4 @@
-// Lantern Ferry v0.3.0 — 3D river-ferry puzzle (Three.js 0.160.0,
+// Lantern Ferry v0.4.0 — 3D river-ferry puzzle (Three.js 0.160.0,
 // pinned CDN import map, no build step). The sim lives in physics.js
 // (pure, deterministic); this file is scene, UI, juice and sound.
 // One verb: pole the ferry one cell. Discrete taps only. No oracle:
@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import {
   VERSION, LEVELS, CLOAKS, levelById, startRun, createRun, act, solve,
-  rankFor, aboardCount, deliveredCount, currentAt,
+  rankFor, aboardCount, deliveredCount, currentAt, cargoWeight, DIRS,
 } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -662,8 +662,17 @@ function buildBoard(level) {
 // A cargo crate: timber box, cross battens, canvas lid, a painted band
 // in the cargo's colour so it reads as freight, not scenery.
 const CARGO_BANDS = { tea: 0x6e8c4a, 'lamp-oil': 0xe8a33d, letters: 0x8c4a6e };
-function makeCrate(id) {
+function makeCrate(id, weight = 1) {
   const g = new THREE.Group();
+  if (weight >= 2) {
+    // Heavy freight: a second crate lashed on top — the load reads
+    // before the manifest does.
+    const top = makeCrate(id, 1);
+    top.scale.setScalar(0.82);
+    top.position.y = 0.52;
+    top.rotation.y = 0.35;
+    g.add(top);
+  }
   g.add(box(0.52, 0.44, 0.52, MAT.timber, 0, 0.22, 0));
   g.add(box(0.56, 0.08, 0.56, MAT.cream, 0, 0.47, 0));
   [-0.18, 0.18].forEach((o) => {
@@ -712,15 +721,15 @@ function syncViews(run) {
   run.cargo.forEach((c, i) => {
     const def = level.cargo[i];
     if (c.status === 'aboard') {
-      const crate = makeCrate(c.id);
-      crate.scale.setScalar(0.72);
+      const crate = makeCrate(c.id, def.weight || 1);
+      crate.scale.setScalar((def.weight || 1) >= 2 ? 0.62 : 0.72);
       crate.position.set(0.4, 0.44, i === 0 ? 0.2 : -0.2);
       aboardGroup.add(crate);
       return;
     }
     const cell = c.status === 'waiting' ? def.at : def.to;
     const pos = cellToWorld(level, cell.x, cell.y);
-    const crate = makeCrate(c.id);
+    const crate = makeCrate(c.id, def.weight || 1);
     crate.position.set(pos.x - 0.34, 0.12, pos.z + 0.34);
     crate.rotation.y = 0.4;
     boardGroup.add(crate);
@@ -908,19 +917,29 @@ function updateHud() {
     nextStatus[c.id] = c.status;
     const where = c.status === 'delivered' ? 'landed ✓'
       : c.status === 'aboard' ? 'aboard' : 'waiting';
+    const heft = (def.weight || 1) >= 2 ? ' · heavy' : ' · light';
     row.innerHTML = '<span class="crate-dot" aria-hidden="true"></span>' +
-      `<span>${def.name}</span><span class="where">${where}</span>`;
+      `<span>${def.name}${heft}</span><span class="where">${where}</span>`;
     rows.appendChild(row);
   });
   state.prevStatus = nextStatus;
   const cargoChip = $('chip-cargo');
+  const load = cargoWeight(run);
   const hasCargo = (level.cargo || []).length > 0;
-  cargoChip.textContent = hasCargo ? 'Cargo' : 'Cargo\u00a0?';
-  cargoChip.classList.toggle('chip-locked', !hasCargo);
+  cargoChip.textContent = !hasCargo ? 'Cargo · none'
+    : load >= 2 ? 'Cargo · heavy' : load === 1 ? 'Cargo · light' : 'Cargo';
+  cargoChip.classList.toggle('chip-heavy', load >= 2);
+  cargoChip.setAttribute('aria-label', cargoChip.textContent);
+  // Bench + load readout: where things ARE, never where to pole.
+  const loadLine = $('load-line');
+  loadLine.textContent = `Bench ${aboardCount(run)}/${level.bench}` +
+    (load >= 2 ? ' · laden hull — drifts two cells, no shallows'
+      : load === 1 ? ' · light load aboard' : ' · hull light');
+  loadLine.classList.toggle('load-heavy', load >= 2);
   const oilLine = $('oil-line');
   if (level.oil) {
     const pips = '●'.repeat(Math.max(0, run.oil)) + '○'.repeat(Math.max(0, level.oil.cap - run.oil));
-    oilLine.innerHTML = `Lantern oil <span class="oil-pips">${pips}</span> ${run.oil}/${level.oil.cap}`;
+    oilLine.innerHTML = `Lantern oil <span class="oil-pips">${pips}</span> ${run.oil}/${level.oil.cap} — ${run.oil} pole${run.oil === 1 ? '' : 's'} left`;
     oilLine.classList.toggle('oil-low', run.oil <= 2);
   } else {
     oilLine.textContent = 'Lantern full — no oil worries on this crossing.';
@@ -944,6 +963,9 @@ function dynamicHint(run) {
   const waiting = names('waiting');
   const cargoAboard = run.cargo.filter((c) => c.status === 'aboard')
     .map((c) => level.cargo.find((d) => d.id === c.id).name);
+  if (cargoWeight(run) >= 2 && run.phase === 'playing') {
+    return 'The hull rides low under the heavy load — the current will take her two cells, and the shallows will refuse her.';
+  }
   if (level.oil && run.oil <= 2 && run.phase === 'playing') {
     return `The lantern sputters — ${run.oil} pole${run.oil === 1 ? '' : 's'} of oil left in it.`;
   }
@@ -1386,17 +1408,19 @@ $('chip-oil').addEventListener('click', () => {
 $('chip-current').addEventListener('click', () => {
   const run = state.run;
   const here = run ? currentAt(run.level, run.x, run.y) : null;
+  const laden = state.run && cargoWeight(state.run) >= 2;
   toast(here
-    ? 'You are sitting in the current — it will carry you south after your next pole.'
-    : 'Current: pale chevrons carry the ferry one cell downstream after every pole.');
+    ? `You are sitting in the current — it will carry you ${DIRS[here.dir].label}${laden ? ' two cells, laden as she is' : ''} after your next pole.`
+    : `Current: pale chevrons carry the ferry ${laden ? 'two cells (laden hull)' : 'one cell'} downstream after every pole.`);
 });
 $('chip-cargo').addEventListener('click', () => {
   const level = state.run ? state.run.level : null;
   if (level && (level.cargo || []).length) {
-    const names = level.cargo.map((c) => c.name).join(' and ');
-    toast(`Cargo: ${names} must land too. Light tonight — a heavier load would change how the current takes the ferry.`);
+    const names = level.cargo.map((c) =>
+      `${c.name} (${(c.weight || 1) >= 2 ? 'heavy' : 'light'})`).join(' and ');
+    toast(`Cargo: ${names} must land too. A laden hull (heavy aboard) drifts two cells in current and cannot cross the sandy shallows.`);
   } else {
-    toast('Cargo manifest — no freight on this crossing. Heavy crates change how the current takes the ferry.');
+    toast('Cargo manifest — no freight on this crossing. Heavy crates, when they come, change how the current takes the ferry.');
   }
 });
 document.querySelectorAll('.btn, .chip, .icon-btn').forEach((el) => {
@@ -1659,6 +1683,7 @@ window.__lanternferry = {
         aboard: aboardCount(run), delivered: deliveredCount(run),
         passengers: run.passengers.map((p) => ({ id: p.id, status: p.status })),
         cargo: run.cargo.map((c) => ({ id: c.id, status: c.status })),
+        cargoWeight: cargoWeight(run), bench: run.level.bench,
       } : null,
       demo: state.demo ? { idx: state.demo.idx, phase: state.demo.run.phase } : null,
     };

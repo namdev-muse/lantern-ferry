@@ -79,7 +79,9 @@ body.high-contrast .panel, body.high-contrast #manifest, body.high-contrast .hud
   border: 2px solid var(--timber); background: rgba(90,66,48,0.1); color: var(--timber-dark);
   transition: transform 0.12s, background 0.12s; }
 .chip:hover, .chip:focus-visible { background: rgba(232,163,61,0.35); transform: translateY(-1px); outline: none; }
-.chip-locked { border-style: dashed; opacity: 0.75; }
+.chip-heavy { background: rgba(200,84,60,0.28); border-color: var(--rust); font-weight: 700; }
+.load-line { margin-top: 0.15rem; font-family: var(--serif); font-size: 0.92rem; color: var(--timber-dark); }
+.load-line.load-heavy { color: var(--rust); font-weight: 700; }
 .hint { margin-top: 0.55rem; font-size: 0.88rem; line-height: 1.35; color: #4c3a28; font-style: italic; }
 
 /* ---------- compass rose ---------- */
