@@ -1,4 +1,4 @@
-// Lantern Ferry v0.1.0 — capture the README / scorecard evidence set
+// Lantern Ferry v0.2.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, C2 current,
 // C3 oil, complete, game-over, and a pole motion sequence.
 // Run: node tests/screenshots.js
@@ -49,6 +49,21 @@ async function snap(game, name) {
     });
     await page.waitForTimeout(1600);
     await snap(game, 'crossing3-oil-1280x720.png');
+    await game.goto('?crossing=7&unlock=1');
+    await page.evaluate(() => {
+      const h = window.__lanternferry;
+      ['S', 'S', 'N', 'N', 'N', 'N', 'E', 'N', 'E', 'E', 'E'].forEach((a) => h.move(a));
+    });
+    await page.waitForTimeout(2000);
+    await snap(game, 'crossing7-cargo-1280x720.png');
+    await game.goto('?crossing=12&unlock=1');
+    await page.evaluate(() => {
+      const h = window.__lanternferry;
+      ['S', 'N', 'N', 'N', 'E', 'E', 'N', 'N', 'E', 'E'].forEach((a) => h.move(a));
+    });
+    await page.waitForTimeout(2000);
+    await snap(game, 'crossing12-whole-river-1280x720.png');
+    await game.goto('?crossing=3&unlock=1');
     await page.evaluate(() => {
       const h = window.__lanternferry;
       for (let i = 0; i < 14; i++) h.move('wait');

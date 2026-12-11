@@ -1,7 +1,7 @@
-// Lantern Ferry v0.1.0 — headless browser render check.
+// Lantern Ferry v0.2.0 — headless browser render check.
 // Asserts by hook and by eye:
 //   - menu over the LIVE demo ferry (solver route poles itself), styled
-//     title, one primary action, 3 crossing cards, no engine/version text
+//     title, one primary action, 12 crossing cards, no engine/version text
 //   - Play starts crossing 1: HUD plank, manifest, compass rose; a real
 //     compass click poles the ferry and reads on screen within a second
 //   - named denials: bank + shoal name their reason, cost no turn
@@ -30,11 +30,11 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen with live demo', inf.screen === 'menu' && inf.demo !== null, JSON.stringify(inf.demo));
-  check('version is 0.1.0', await page.evaluate(() => window.__lanternferry.version) === '0.1.0');
+  check('version is 0.2.0', await page.evaluate(() => window.__lanternferry.version) === '0.2.0');
   const menuText = await page.evaluate(() => document.getElementById('screen-menu').innerText);
   check('menu title is LANTERN FERRY', /LANTERN/.test(menuText) && /FERRY/.test(menuText));
-  check('no engine or version text on the menu', !/three\.js|0\.1\.0/i.test(menuText));
-  check('3 crossing cards', await page.locator('.crossing-card').count() === 3);
+  check('no engine or version text on the menu', !/three\.js|0\.2\.0/i.test(menuText));
+  check('12 crossing cards', await page.locator('.crossing-card').count() === 12);
   check('primary action is Take the pole',
     (await page.locator('#btn-play').innerText()).includes('Take the pole'));
   await page.waitForTimeout(1600);
@@ -141,11 +141,11 @@ try {
   inf = await info();
   check('R restarts the crossing', inf.run.turn === 0 && inf.run.x === 0 && inf.run.y === 2);
 
-  // Cargo chip: locked "?" slot explains itself.
+  // Cargo chip on a freight-free crossing names itself.
   await page.click('#chip-cargo');
   await page.waitForTimeout(250);
-  check('cargo chip is a locked slot that names itself',
-    /cargo/i.test(await page.locator('#toast-text').innerText()));
+  check('cargo chip names the empty manifest',
+    /no freight/i.test(await page.locator('#toast-text').innerText()));
 
   // Game over: wait out the whole budget on C2.
   await page.evaluate(() => {
@@ -174,6 +174,33 @@ try {
   check('oil can refills and Wren boards',
     inf.run.oil === 8 && inf.run.aboard === 2, JSON.stringify(inf.run));
   await game.shot(path.join(SHOTS, 'crossing3-1280x720.png'));
+
+  // Deep link to C7: cargo crates on the manifest, loaded by passing.
+  await game.goto('?crossing=7&unlock=1');
+  inf = await info();
+  check('deep link starts C7 with tea crates waiting',
+    inf.levelId === 7 && inf.run.cargo.length === 1 && inf.run.cargo[0].status === 'waiting',
+    JSON.stringify(inf.run.cargo));
+  check('manifest lists the tea crates',
+    (await page.locator('#manifest-rows').innerText()).includes('Tea crates'));
+  await page.evaluate(() => {
+    const h = window.__lanternferry;
+    ['S', 'S', 'N', 'N', 'N', 'N', 'E', 'N', 'E', 'E'].forEach((a) => h.move(a));
+  });
+  await page.waitForTimeout(1800); await waitIdle();
+  inf = await info();
+  check('tea crates load aboard at their dock',
+    inf.run.cargo[0].status === 'aboard' && inf.feedback['cargo-loaded'] >= 1,
+    JSON.stringify(inf.run.cargo));
+  await game.shot(path.join(SHOTS, 'crossing7-cargo-1280x720.png'));
+
+  // Deep link to C12: the whole river loads (3 fares, 2 crates).
+  await game.goto('?crossing=12&unlock=1');
+  inf = await info();
+  check('deep link starts C12 with 3 passengers and 2 cargo',
+    inf.levelId === 12 && inf.run.passengers.length === 3 && inf.run.cargo.length === 2,
+    JSON.stringify(inf.run));
+  await game.shot(path.join(SHOTS, 'crossing12-1280x720.png'));
 
   check('zero console/page errors', errors.length === 0, errors.join(' | '));
 } finally {

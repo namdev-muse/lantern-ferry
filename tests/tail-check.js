@@ -1,4 +1,4 @@
-// Lantern Ferry v0.1.0 — tail check: deep links, portrait fit and
+// Lantern Ferry v0.2.0 — tail check: deep links, portrait fit and
 // HUD overflow at the size-sweep viewports, split out from
 // render-check so it runs on its own.
 // Run: node tests/tail-check.js
@@ -50,7 +50,7 @@ for (const [w, h, label] of [[1280, 720, '1280x720'], [2560, 1080, '2560x1080'],
   try {
     await game.goto('?unlock=1');
     const inf = await game.page.evaluate(() => window.__lanternferry.info());
-    check('portrait menu: ?unlock=1 unlocks all crossings', inf.unlocked === 3);
+    check('portrait menu: ?unlock=1 unlocks all crossings', inf.unlocked === 12);
     const bad = await overflowReport(game.page);
     check('portrait menu: panel fits', bad.length === 0, bad.join('; '));
     await game.shot(path.join(SHOTS, 'menu-1080x2340.png'));

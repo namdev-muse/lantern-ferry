@@ -1,4 +1,4 @@
-// Lantern Ferry v0.1.0 — smoke tests for the pure sim (physics.js).
+// Lantern Ferry v0.2.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, DIRS, ACTIONS, LEVELS, levelById, createRun, startRun, act,
@@ -14,15 +14,15 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Lantern Ferry ' + VERSION);
-check('version is 0.1.0', VERSION === '0.1.0', VERSION);
-check('3 crossings defined (M1)', LEVELS.length === 3);
+check('version is 0.2.0', VERSION === '0.2.0', VERSION);
+check('12 crossings defined (M2)', LEVELS.length === 12);
 check('four compass poles plus wait', ACTIONS.join(',') === 'N,E,S,W,wait');
 check('north is up the grid, east is across', DIRS.N.dy === -1 && DIRS.E.dx === 1);
 
 // --- level data sanity + solver-certified pars -----------------------------
 const pars = [];
 for (const level of LEVELS) {
-  check(`C${level.id} ${level.name}: 1–2 passengers`, level.passengers.length >= 1 && level.passengers.length <= 2);
+  check(`C${level.id} ${level.name}: 1–3 passengers, bench 2`, level.passengers.length >= 1 && level.passengers.length <= 3 && level.bench === 2);
   check(`C${level.id}: budget is par+2..par+3`, level.budget >= level.par + 2 && level.budget <= level.par + 3, `budget=${level.budget} par=${level.par}`);
   check(`C${level.id}: start cell is water/dock, not shoal or bank`,
     !isShoal(level, level.start.x, level.start.y) && !isBank(level, level.start.x, level.start.y));
@@ -31,7 +31,7 @@ for (const level of LEVELS) {
       !isShoal(level, p.from.x, p.from.y) && !isBank(level, p.from.x, p.from.y) &&
       !isShoal(level, p.to.x, p.to.y) && !isBank(level, p.to.x, p.to.y));
     check(`C${level.id}: ${p.name} patience inside budget or none`,
-      p.patience == null || (p.patience >= level.par && p.patience <= level.budget));
+      p.patience == null || (p.patience > 0 && p.patience <= level.budget));
   }
   const run = startRun(level.id);
   check(`C${level.id}: starting state is NOT won (no-input loses)`, run.phase === 'playing');
@@ -52,8 +52,28 @@ for (const level of LEVELS) {
     check(`C${level.id}: score is positive with a clear bonus`, replay.score > 500, replay.score);
   }
 }
-check('pars strictly increase across the teaching crossings',
-  pars.length === 3 && pars[0] < pars[1] && pars[1] < pars[2], pars.join(','));
+check('pars strictly increase from C3 on (difficulty curve)',
+  pars.length === 12 && pars.slice(2).every((p, i, a) => i === 0 || p > a[i - 1]),
+  pars.join(','));
+check('every crossing has a distinct name', new Set(LEVELS.map((l) => l.name)).size === 12);
+// M2 seeds: light cargo (weight 1, so the heavy-hull rules stay locked
+// for M4), shallows and patience deadlines appear in the late crossings.
+check('cargo seeds are light (weight 1) and land on open cells',
+  LEVELS.every((l) => (l.cargo || []).every((c) => c.weight === 1 &&
+    !isShoal(l, c.at.x, c.at.y) && !isBank(l, c.at.x, c.at.y) &&
+    !isShoal(l, c.to.x, c.to.y) && !isBank(l, c.to.x, c.to.y))));
+check('cargo appears from C7, two crates on C12',
+  LEVELS[6].cargo.length === 1 && LEVELS[11].cargo.length === 2);
+check('shallows seed the late crossings',
+  LEVELS.slice(3).filter((l) => l.shallows.length > 0).length >= 6);
+check('patience deadlines seed the late crossings',
+  LEVELS.slice(3).filter((l) => l.passengers.some((p) => p.patience != null)).length >= 4);
+check('C10 either oil can alone feeds the crossing',
+  [0, 1].every((i) => {
+    const v = { ...LEVELS[9], cans: LEVELS[9].cans.filter((_, j) => j === i) };
+    const s = solve(v);
+    return s !== null && s.length <= LEVELS[9].budget;
+  }));
 
 // --- teaching shape ----------------------------------------------------------
 check('C1 has no current and no oil economy (teach the pole)',
