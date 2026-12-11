@@ -1,4 +1,4 @@
-// Lantern Ferry v0.5.0 — 3D river-ferry puzzle (Three.js 0.160.0,
+// Lantern Ferry v1.0.0 — 3D river-ferry puzzle (Three.js 0.160.0,
 // pinned CDN import map, no build step). The sim lives in physics.js
 // (pure, deterministic); this file is scene, UI, juice and sound.
 // One verb: pole the ferry one cell. Discrete taps only. No oracle:

@@ -1,11 +1,11 @@
-// Lantern Ferry v0.5.0 — pure deterministic sim (no DOM, no Three.js,
+// Lantern Ferry v1.0.0 — pure deterministic sim (no DOM, no Three.js,
 // no Math.random). One readable verb: pole the ferry one cell N/E/S/W
 // (or wait); after each move the marked river current drifts the ferry
 // downstream. Deliver every passenger to their dock before the turn
 // budget (the last light) runs out.
 //
 // Depth systems, defined + unit-tested from M1 and unlocked at M4
-// (v0.5.0 — heavy cargo on C10–C12, load-bearing current/oil):
+// (v0.4.0 — heavy cargo on C10–C12, load-bearing current/oil):
 //   (a) lantern oil economy — each move burns oil, oil cans refill
 //       (one dip each), detours vs shortcuts;
 //   (b) passengers with destinations + patience deadlines and a bench
@@ -20,7 +20,7 @@
 // never where to go. Denied moves (shoal, bank, full bench, empty oil,
 // shallows under a heavy load) cost no turn and name the reason.
 
-export const VERSION = '0.5.0';
+export const VERSION = '1.0.0';
 
 export const DIRS = {
   N: { dx: 0, dy: -1, label: 'north' },

@@ -39,7 +39,7 @@ last light runs out.
   Par is the ferryman's best route, certified by an exact solver;
   match it for rank S.
 
-## Crossings (v0.5.0 — M5 graphics & menu max-out)
+## Crossings (v1.0.0 — release)
 
 | # | Crossing | Identity | Par | Budget |
 |---|----------|----------|-----|--------|
