@@ -1,4 +1,4 @@
-// Lantern Ferry v0.5.0 — headless browser render check.
+// Lantern Ferry v1.0.0 — headless browser render check.
 // Asserts by hook and by eye:
 //   - menu over the LIVE demo ferry (solver route poles itself), styled
 //     title, one primary action, 12 crossing cards, no engine/version text
@@ -37,7 +37,7 @@ try {
   await game.goto();
   let inf = await info();
   check('menu screen with live demo', inf.screen === 'menu' && inf.demo !== null, JSON.stringify(inf.demo));
-  check('version is 0.5.0', await page.evaluate(() => window.__lanternferry.version) === '0.5.0');
+  check('version is 1.0.0', await page.evaluate(() => window.__lanternferry.version) === '1.0.0');
   const menuText = await page.evaluate(() => document.getElementById('screen-menu').innerText);
   check('menu title is LANTERN FERRY', /LANTERN/.test(menuText) && /FERRY/.test(menuText));
   check('no engine or version text on the menu', !/three\.js|0\.2\.0/i.test(menuText));

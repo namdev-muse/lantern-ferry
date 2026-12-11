@@ -1,4 +1,4 @@
-// Lantern Ferry v0.5.0 — capture the README / scorecard evidence set
+// Lantern Ferry v1.0.0 — capture the README / scorecard evidence set
 // into docs/screenshots/: menu, active play at three sizes, C2 current,
 // C3 oil, complete, game-over, and a pole motion sequence.
 // Run: node tests/screenshots.js
