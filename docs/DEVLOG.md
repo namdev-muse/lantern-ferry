@@ -1,5 +1,34 @@
 # Lantern Ferry — devlog
 
+## v0.4.0 — M4 depth systems (2026-12-11)
+
+- Heavy cargo unlocked: the tea crates (C10, C12) and lamp oil (C11)
+  are weight 2 — a laden hull drifts **two** cells in current and
+  cannot cross the sandy shallows. C7 stays light, so the contrast
+  teaches by doing. Heavy freight renders as a double crate stack;
+  the manifest names the heft, a load line reads bench + hull state
+  ("laden hull — drifts two cells, no shallows"), the cargo chip
+  reads none/light/heavy, and the oil line names poles left.
+- Late crossings retuned so each system is load-bearing, proven by
+  new ablation bots (a solver blind to one system poles its best
+  blind route in the real river): current-blind fails C9–C12,
+  oil-blind fails C10, cargo-blind fails C10–C11. Greedy / random /
+  one-strategy bots still fail everywhere; the decision solver
+  clears all 12 at par.
+- C9 The Eddy: mid-river south current added, Tomas lands one dock
+  south, Sella's patience tightened — par 19→20. C10 Two Cans:
+  heavy tea, shallows guard the east landing, a south current by
+  Bram's dock — par 20→21, and either oil can alone still feeds
+  the crossing (north road par, south road par+1). C11 Plum Dusk:
+  heavy lamp oil and a shallow north channel force the deep-water
+  detour through the north current — par stays 22. C12 The Whole
+  River: heavy tea and a south current past the landing — par
+  23→24. Budgets stay par+3; pars strictly increase from C3.
+- Fixed: the Current chip always said "south" — it now names the
+  actual drift direction and whether the laden hull rides two cells.
+- Tests: smoke 223/223, bot 115/115 (incl. 7 ablation gates),
+  render-check + tail-check + screenshots re-run for v0.4.0.
+
 ## v0.3.0 — M3 feel & juice (2026-12-11)
 
 - One feedback system, three tiers: immediate (pole/wait/refusal on
