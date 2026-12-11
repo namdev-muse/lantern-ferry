@@ -1,4 +1,4 @@
-// Lantern Ferry v0.4.0 — bot gates. The anti-slop contract:
+// Lantern Ferry v0.5.0 — bot gates. The anti-slop contract:
 //   - a no-input bot fails every crossing (nothing is delivered);
 //   - a random-pole bot cannot flail into a win;
 //   - a greedy current/oil-blind bot (pole toward the nearest goal by

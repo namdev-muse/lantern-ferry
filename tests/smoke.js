@@ -1,4 +1,4 @@
-// Lantern Ferry v0.4.0 — smoke tests for the pure sim (physics.js).
+// Lantern Ferry v0.5.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, DIRS, ACTIONS, LEVELS, levelById, createRun, startRun, act,
@@ -14,7 +14,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Lantern Ferry ' + VERSION);
-check('version is 0.4.0', VERSION === '0.4.0', VERSION);
+check('version is 0.5.0', VERSION === '0.5.0', VERSION);
 check('12 crossings defined (M2)', LEVELS.length === 12);
 check('four compass poles plus wait', ACTIONS.join(',') === 'N,E,S,W,wait');
 check('north is up the grid, east is across', DIRS.N.dy === -1 && DIRS.E.dx === 1);
