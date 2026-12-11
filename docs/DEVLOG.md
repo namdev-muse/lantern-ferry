@@ -1,5 +1,34 @@
 # Lantern Ferry — devlog
 
+## v0.3.0 — M3 feel & juice (2026-12-11)
+
+- One feedback system, three tiers: immediate (pole/wait/refusal on
+  the tap — poler dip, stern splash, ripple rings, hull lean, compass
+  button lights even for key input), drift-beat (current carry fires
+  exactly as the drift begins — foam, chevron pulse, "The current
+  carries you…" pop), arrival (boarding, cargo, oil refill and
+  delivery bundles land when the ferry does, not before it travels).
+- Refusals are per-reason: named toast, rust vignette pulse, compass
+  shake, category pop (Shoal! / Bank! / Dry lantern / Bench full).
+  Drift-blocked thuds against the shoal. Restart relights the
+  lantern with its own bundle; clear celebrates with sparks and a
+  rank-badge pop; fail gutters the lantern and darkens the river.
+- HUD reads state at a glance: animated score count, oil-low and
+  light-low pulses, patience-urgent manifest rows, status-change
+  row highlights, and a hint that follows the crossing state instead
+  of going stale after the first boarding.
+- Generative river music in layers 0–3 by passengers ashore (drone +
+  pluck → harmony fifth → octave sparkle → full lift), tightening to
+  a sparser, flattened colour when light or oil runs low.
+- Lantern states: dims with oil, sputters at two poles left, flares
+  on refill, gutters on fail. Pooled ripple rings + amber sparks,
+  wake trail while poling; shake/flash settings respected.
+- Polish: final-crossing panel no longer shows two "Back to the
+  dock" buttons; the title ornament is a CSS lantern, not a glyph.
+- Tests: smoke 221/221, bot 108/108, render-check 54/54 (feedback
+  audit per event, music layer 0→3, HUD low/urgent states, hint
+  change, C12 duplicate-button hidden), tail-check 12/12.
+
 ## v0.2.0 — M2 level craft (2026-12-11)
 
 - 12 hand-crafted crossings, each with its own layout, current
